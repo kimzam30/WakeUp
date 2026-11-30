@@ -1005,5 +1005,8 @@ body.pop.finding .pop-tabs { top: 40px; }
 .signin-form { display: flex; flex-direction: column; gap: 0.7rem; padding: 0.9231rem 1.0769rem; }
 .signin-fields { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .signin-fields .text-in { flex: 1 1 12rem; min-width: 0; }
+.signin-form .chips { gap: 0.4rem; }
+.signin-form .chips button { border: 1px solid var(--line); }
+.signin-form .chips button[aria-checked="true"] { border-color: transparent; }
 .set-desc.err { color: var(--bad); }
 .pane header .hbtn[data-a="qr"].on { color: var(--accent-text); background: var(--accent-soft); }

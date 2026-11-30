@@ -443,8 +443,8 @@ const Pane = memo(function Pane({ app: a, desktop, onNav, setRef, onMessage, onT
           if (resetting.current && isResetPage(url)) { ref.current?.injectJavaScript(CLEAR_WORKERS); return; }
           if (noWorker) ref.current?.injectJavaScript(BLOCK_WORKERS);
           autoSignIn(a, e.nativeEvent.url, ref.current);
-          // saved sign-in: typed only on Microsoft's sign-in page (lib/signins.ts)
-          signInScript(e.nativeEvent.url).then((js) => { if (js) ref.current?.injectJavaScript(js); }).catch(() => {});
+          // saved sign-ins: typed only on the sign-in pages an account is set up for, in this app (lib/signins.ts)
+          signInScript(e.nativeEvent.url, a.id).then((js) => { if (js) ref.current?.injectJavaScript(js); }).catch(() => {});
         }}
         onError={(e) => failed(e.nativeEvent.url, e.nativeEvent.description)}
         onMessage={(e) => {

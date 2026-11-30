@@ -1,63 +1,68 @@
 'use strict';
-// Saved sign-ins (v3, A5). One Microsoft account (Ebwise, Outlook, Calendar and Teams all sign in through it),
-// encrypted with the operating system's keyring (Electron safeStorage) in its own file on this computer, never
-// synced. The password never goes to WakeUp's own pages: they can save, list (email only) and forget it. It is
-// typed into the page only when that page is Microsoft's own sign-in page, and WakeUp never presses Sign in for you.
+// Saved sign-ins (v4 Phase 4): a list of accounts, encrypted with the operating system's keyring (Electron
+// safeStorage) in its own file on this computer, never synced. The rules and the fill script are shared with the
+// phone (src/shared/signin-fill.js). WakeUp's own pages can list (no passwords), save and forget accounts; a password
+// is typed only into a sign-in page the account is set up for, and WakeUp never presses Sign in for you.
 const fs = require('fs');
 const path = require('path');
+const F = require('./shared/signin-fill.js');
 
-const HOSTS = ['login.microsoftonline.com', 'login.microsoft.com', 'login.live.com'];
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+const LOCKED = 'Unlock your keyring to use saved sign-ins.';
 
-module.exports = function createSignIns({ app, safeStorage, log }) {
+module.exports = function createSignIns({ app, safeStorage, log, onLocked }) {
   const FILE = path.join(app.getPath('userData'), 'signins.bin');
-  // Linux without a keyring falls back to "basic_text", which isn't real encryption: don't keep passwords there
+  // Linux without a keyring falls back to "basic_text", which isn't real encryption: don't keep passwords there.
+  // Asked again every time, so unlocking the keyring later works without a restart.
   const strong = () => {
     try { return safeStorage.isEncryptionAvailable() && (safeStorage.getSelectedStorageBackend?.() || '') !== 'basic_text'; } catch { return false; }
   };
+  // { accounts, locked }: locked = the file is there but couldn't be decrypted (keyring locked or changed)
   const read = () => {
-    try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(FILE))) || {}; } catch { return {}; }
+    let buf; try { buf = fs.readFileSync(FILE); } catch { return { accounts: [], locked: false }; }
+    try { return { accounts: F.migrate(JSON.parse(safeStorage.decryptString(buf))), locked: false }; } catch (e) {
+      log('saved sign-ins could not be decrypted:', e.message);
+      return { accounts: [], locked: true };
+    }
   };
-  const write = (o) => {
-    if (!Object.keys(o).length) { try { fs.rmSync(FILE, { force: true }); } catch { /* already gone */ } return; }
-    fs.writeFileSync(FILE, safeStorage.encryptString(JSON.stringify(o)), { mode: 0o600 });
+  const write = (accounts) => {
+    if (!accounts.length) { try { fs.rmSync(FILE, { force: true }); } catch { /* already gone */ } return; }
+    fs.writeFileSync(FILE, safeStorage.encryptString(JSON.stringify({ v: 2, accounts })), { mode: 0o600 });
+  };
+  const ready = () => {
+    if (!strong()) throw new Error('WakeUp can’t keep a password safe here: this computer has no password store (keyring). Install and unlock GNOME Keyring or KWallet, then try again.');
+    const st = read(); if (st.locked) throw new Error(LOCKED);
+    return st.accounts;
   };
 
   function list() {
-    const all = read();
-    return { strong: strong(), accounts: Object.entries(all).map(([id, v]) => ({ id, email: v.email })) };
+    const st = read();
+    return { strong: strong(), locked: st.locked, max: F.MAX_ACCOUNTS, accounts: st.accounts.map(F.publicView) };
   }
-  function save({ id, email, password } = {}) {
-    if (id !== 'microsoft') throw new Error('Only a Microsoft account can be saved.');
-    email = String(email ?? '').trim(); password = String(password ?? '');
-    if (!EMAIL.test(email)) throw new Error('That doesn’t look like an email address.');
-    if (!password || password.length > 256) throw new Error('Type the password for this account.');
-    if (!strong()) throw new Error('WakeUp can’t keep a password safe here: this computer has no password store (keyring). Install and unlock GNOME Keyring or KWallet, then try again.');
-    write({ ...read(), [id]: { email, password, saved: Date.now() } });
+  function save(data = {}) {
+    const all = ready();
+    const old = all.find((a) => a.id === data.id);
+    if (!old && all.length >= F.MAX_ACCOUNTS) throw new Error(`You can save up to ${F.MAX_ACCOUNTS} accounts.`);
+    const a = F.cleanAccount(data, old);
+    if (!old && !a.password) throw new Error('Type the password for this account.');
+    write(old ? all.map((x) => (x.id === old.id ? a : x)) : [...all, a]);
     return list();
   }
-  function forget(id) { const all = read(); delete all[id]; write(all); return list(); }
-
-  // Fill the sign-in page, if this is one: the email on the first step, the password on the next (Microsoft's
-  // page changes steps without loading a new page, so the script watches for up to two minutes).
-  function fill(wc) {
-    let u; try { u = new URL(wc.getURL()); } catch { return; }
-    if (u.protocol !== 'https:' || !HOSTS.includes(u.hostname)) return;
-    const acct = read().microsoft; if (!acct) return;
-    const js = `(() => {
-      if (!${JSON.stringify(HOSTS)}.includes(location.hostname) || window.__wakeupFilled) return; window.__wakeupFilled = true;
-      const E = ${JSON.stringify(acct.email)}; const P = ${JSON.stringify(acct.password)};
-      const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
-      const shown = (el) => el && el.offsetParent !== null && !el.disabled;
-      const done = { e: false, p: false }; const t0 = Date.now();
-      const tick = () => {
-        const e = document.querySelector('input[name="loginfmt"]'); if (!done.e && shown(e) && !e.value) { set(e, E); done.e = true; }
-        const p = document.querySelector('input[name="passwd"]'); if (!done.p && shown(p) && !p.value) { set(p, P); done.p = true; }
-        if ((done.e && done.p) || Date.now() - t0 > 120000) return; setTimeout(tick, 400);
-      };
-      tick();
-    })();`;
-    wc.executeJavaScript(js, true).catch((e) => log('sign-in fill failed:', e.message));
+  function forget(id) {
+    const st = read();
+    if (st.locked) { if (id === '*') { write([]); return list(); } throw new Error(LOCKED); }
+    write(id === '*' ? [] : st.accounts.filter((a) => a.id !== id));
+    return list();
   }
-  return { list, save, forget, fill, HOSTS };
+
+  // Fill the page if it's a sign-in page one of the accounts is set up for, in this app
+  let lockedTold = false;
+  function fill(wc, appId) {
+    const url = wc.getURL();
+    if (!/^https:/.test(url)) return;
+    const st = read();
+    if (st.locked) { if (!lockedTold && F.isSignInPage([], url)) { lockedTold = true; onLocked?.(); } return; }
+    const js = F.fillScript(F.matching(st.accounts, appId, url));
+    if (js) wc.executeJavaScript(js, true).catch((e) => log('sign-in fill failed:', e.message));
+  }
+  return { list, save, forget, fill, HOSTS: F.MS_HOSTS };
 };
