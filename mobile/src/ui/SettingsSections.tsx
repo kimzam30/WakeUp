@@ -17,7 +17,7 @@ import { fmtTime } from '../lib/format';
 import type { WebApp } from '../lib/types';
 import { Legal, Look } from '../lib/shared';
 import { Avatar } from './Avatar';
-import { forgetSignIn, saveSignIn, savedEmail } from '../lib/signins';
+import { MAX_ACCOUNTS, forgetSignIn, listSignIns, saveSignIn, type AccountApps, type AccountDraft, type PublicAccount } from '../lib/signins';
 import { toast } from './Toast';
 
 const AI: [string, string, string][] = [
@@ -367,35 +367,97 @@ function AboutCard() {
   );
 }
 
-// Saved sign-in (v3): one Microsoft account, typed into Microsoft's sign-in page for Ebwise, Outlook and Teams.
-// Encrypted on this phone (Android Keystore) and never synced; the password field is never filled back in.
+// Saved sign-ins (v4): a list of accounts, each typed into the sign-in pages of the apps you pick. Encrypted on
+// this phone (Android Keystore) and never synced; a saved password is never shown or filled back into this form.
+const BLANK: AccountDraft = { label: '', email: '', password: '', apps: 'all', hosts: '' };
 function SignInCard() {
   const { c } = useTheme();
-  const [email, setEmail] = useState<string | null | undefined>(undefined); // undefined while reading
-  const [draft, setDraft] = useState({ email: '', password: '' });
+  const custom = useStore((x) => x.settings.customApps);
+  const apps = [...BUILTIN_APPS, ...custom.filter((a) => !a.external)];
+  const [st, setSt] = useState<{ locked: boolean; accounts: PublicAccount[] } | null>(null);
+  const [edit, setEdit] = useState<string | null>(null); // an account id, 'new', or null
+  const [draft, setDraft] = useState<AccountDraft>(BLANK);
   const [err, setErr] = useState('');
-  useEffect(() => { savedEmail().then(setEmail).catch(() => setEmail(null)); }, []);
+  const reload = () => listSignIns().then(setSt).catch(() => setSt({ locked: true, accounts: [] }));
+  useEffect(() => { reload(); }, []);
+  const names = (v: AccountApps) => (v === 'all' ? 'All apps' : v.map((id) => apps.find((a) => a.id === id)?.name).filter(Boolean).join(', ') || 'No apps');
+  const open = (a: PublicAccount | null) => {
+    setErr(''); setEdit(a ? a.id : 'new');
+    setDraft(a ? { id: a.id, label: a.label, email: a.email, password: '', apps: a.apps, hosts: a.hosts.join(', ') } : BLANK);
+  };
+  const toggle = (id: string) => setDraft((d) => {
+    if (id === 'all') return { ...d, apps: 'all' };
+    const cur = d.apps === 'all' ? [] : d.apps;
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    return { ...d, apps: next.length ? next : 'all' };
+  });
   const save = async () => {
-    try { await saveSignIn(draft.email, draft.password); setEmail(draft.email.trim()); setDraft({ email: '', password: '' }); setErr(''); toast({ icon: 'check', text: 'Microsoft sign-in saved on this phone' }); }
+    try { await saveSignIn(draft); setEdit(null); setErr(''); toast({ icon: 'check', text: 'Sign-in saved on this phone' }); reload(); }
     catch (e) { setErr((e as Error).message); }
   };
-  const forget = () => Alert.alert('Forget the saved sign-in?', 'WakeUp stops typing it into Microsoft’s sign-in page. Apps you’re signed in to stay signed in.', [
-    { text: 'Cancel', style: 'cancel' }, { text: 'Forget', style: 'destructive', onPress: () => { forgetSignIn().then(() => { setEmail(null); toast({ icon: 'check', text: 'Saved sign-in forgotten' }); }); } }]);
-  if (email === undefined) return null;
+  const forget = (a: PublicAccount | null) => Alert.alert(a ? `Forget ${a.label}?` : 'Remove all saved sign-ins?',
+    'WakeUp stops typing it in. Apps you’re signed in to stay signed in.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: a ? 'Forget' : 'Remove all', style: 'destructive', onPress: () => { forgetSignIn(a ? a.id : '*').then(() => { setEdit(null); reload(); toast({ icon: 'check', text: a ? 'Saved sign-in forgotten' : 'Saved sign-ins removed' }); }); } }]);
+  if (!st) return null;
+  const editing = st.accounts.find((a) => a.id === edit);
+  const chip = (id: string, label: string) => {
+    const on = id === 'all' ? draft.apps === 'all' : draft.apps !== 'all' && draft.apps.includes(id);
+    return (
+      <Pressable key={id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={() => toggle(id)}
+        style={{ paddingHorizontal: S(3), height: 36, justifyContent: 'center', borderRadius: 18, borderWidth: 1, borderColor: on ? 'transparent' : c.line, backgroundColor: on ? c.accentSoft : 'transparent' }}>
+        <Txt kind="small" style={{ color: on ? c.accentText : c.text, fontWeight: on ? '600' : '400' }}>{label}</Txt>
+      </Pressable>
+    );
+  };
+  const form = (
+    <View style={{ padding: S(4), gap: S(3) }}>
+      <Txt kind="headline">{editing ? `Edit ${editing.label}` : 'Add an account'}</Txt>
+      <Field label="Name" value={draft.label} onChangeText={(v) => setDraft({ ...draft, label: v })} placeholder="For example MMU or Work" autoCorrect={false} />
+      <Field label="Email" value={draft.email} onChangeText={(v) => setDraft({ ...draft, email: v })} placeholder="you@student.mmu.edu.my" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="off" />
+      <Field label={editing?.hasPassword ? 'Password (leave empty to keep it)' : 'Password'} value={draft.password} onChangeText={(v) => setDraft({ ...draft, password: v })} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" />
+      <Txt kind="small" muted>Use it for</Txt>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S(2) }}>{chip('all', 'All apps')}{apps.map((a) => chip(a.id, a.name))}</View>
+      <Field label="Other sign-in pages (optional)" value={draft.hosts} onChangeText={(v) => setDraft({ ...draft, hosts: v })} placeholder="adfs.example.edu.my" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+      <Txt kind="small" muted>For a university’s own login page. Microsoft’s are always included.</Txt>
+      {err ? <Txt kind="small" style={{ color: c.bad }}>{err}</Txt> : null}
+      <View style={{ flexDirection: 'row', gap: S(2) }}>
+        <Button small kind="primary" label="Save" onPress={save} disabled={!draft.email.trim() || (!editing && !draft.password)} />
+        <Button small label="Cancel" onPress={() => { setEdit(null); setErr(''); }} />
+      </View>
+    </View>
+  );
   return (
     <View style={{ gap: S(2), marginTop: S(4) }}>
-      <Txt kind="headline">Saved sign-in</Txt>
-      <Txt kind="small" muted>Kept encrypted on this phone only. It never syncs, and WakeUp types it into Microsoft’s sign-in page and nowhere else. You still press Sign in.</Txt>
+      <Txt kind="headline">Saved sign-ins</Txt>
+      <Txt kind="small" muted>Kept encrypted on this phone only. They never sync. WakeUp types them into the sign-in page; you still press Sign in.</Txt>
       <Card>
-        {email ? (
-          <SetRow title="Microsoft account" desc={email}><Button small kind="danger" label="Forget" onPress={forget} /></SetRow>
+        {st.locked ? (
+          <SetRow title="Can’t open your saved sign-ins" desc="This phone couldn’t unlock them, for example after a screen lock change. Remove them and add them again." stack>
+            <Button small kind="danger" label="Remove all" onPress={() => forget(null)} />
+          </SetRow>
         ) : (
-          <View style={{ padding: S(4), gap: S(3) }}>
-            <Field label="Email" value={draft.email} onChangeText={(v) => setDraft({ ...draft, email: v })} placeholder="you@student.mmu.edu.my" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="off" />
-            <Field label="Password" value={draft.password} onChangeText={(v) => setDraft({ ...draft, password: v })} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" />
-            {err ? <Txt kind="small" style={{ color: c.bad }}>{err}</Txt> : null}
-            <Button small kind="primary" label="Save" onPress={save} disabled={!draft.email.trim() || !draft.password} />
-          </View>
+          <>
+            {st.accounts.map((a, i) => (
+              <View key={a.id}>
+                {i ? <Divider /> : null}
+                {edit === a.id ? form : (
+                  <SetRow title={a.label} desc={`${a.label !== a.email ? `${a.email} · ` : ''}Fills ${names(a.apps)}${a.hosts.length ? `, and ${a.hosts.join(', ')}` : ''}${a.hasPassword ? '' : ' · email only'}`} stack>
+                    <View style={{ flexDirection: 'row', gap: S(2) }}>
+                      <Button small label="Edit" onPress={() => open(a)} />
+                      <Button small kind="danger" label="Forget" onPress={() => forget(a)} />
+                    </View>
+                  </SetRow>
+                )}
+              </View>
+            ))}
+            {st.accounts.length ? <Divider /> : null}
+            {edit === 'new' ? form : st.accounts.length < MAX_ACCOUNTS ? (
+              <SetRow title={st.accounts.length ? 'Another account' : 'Microsoft account'} desc={st.accounts.length ? 'For example a work account just for Outlook and Teams.' : 'Your MMU email and password.'}>
+                <Button small icon="plus" label="Add" onPress={() => open(null)} />
+              </SetRow>
+            ) : null}
+          </>
         )}
       </Card>
     </View>

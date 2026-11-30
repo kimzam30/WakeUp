@@ -9,7 +9,8 @@ let setTab = 'general';
 let appForm = null; // null | {id?, name, url, color, own, error}
 let confirmRemove = null; // custom app id waiting for confirmation
 let SYNC = { signedIn: false, phase: 'off' }; // cloud sync status from main
-let SIGNIN = null; // saved sign-in: {strong, accounts:[{id, email}]} from main (never the password)
+let SIGNIN = null; // saved sign-ins: {strong, locked, max, accounts:[{id, label, email, hasPassword, apps, hosts}]} from main (never a password)
+let signinEdit = null; // the account being edited, 'new', or null
 let signinMsg = ''; // the last save's error or result
 const syncAgo = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return !iso ? 'not yet' : m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(); };
 function syncRow() {
@@ -96,7 +97,7 @@ function toggleSettings(open = !settingsOpen) {
   if (open && menuOpen) toggleMenu(false);
   if (open) { closePopover(); closeOverlay(); }
   $('#settings').hidden = !open;
-  if (open) { renderSettings(); $(`#settings .set-nav [data-tab="${setTab}"]`)?.focus(); }
+  if (open) { SIGNIN = null; signinEdit = null; renderSettings(); $(`#settings .set-nav [data-tab="${setTab}"]`)?.focus(); } // the keyring is checked again each time
   render();
 }
 async function save(patch) {
@@ -113,19 +114,42 @@ const seg = (k, val, opts, label) => `<div class="seg" role="radiogroup" aria-la
 const sel = (k, val, opts, label) => `<select data-k="${k}" aria-label="${esc(label)}">${opts.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 const group = (title, body) => `<section class="set-group">${title ? `<h2>${title}</h2>` : ''}<div class="set-card">${body}</div></section>`;
 
-// Saved sign-in (v3): one Microsoft account, typed into Microsoft's sign-in page for Ebwise, Outlook and Teams.
-// Encrypted on this computer and never synced; WakeUp's page only ever sees the email.
+// Saved sign-ins (v4): a list of accounts, each typed into the sign-in pages of the apps you pick. Encrypted on this
+// computer and never synced; WakeUp's page only ever sees labels, emails and which apps (src/signins.js).
+const signinApps = () => APPS.filter((s) => s.kind === 'web' || s.custom);
+const appNames = (apps) => (apps === 'all' ? 'All apps' : apps.map((id) => APPS.find((s) => s.id === id)?.name).filter(Boolean).join(', ') || 'No apps');
+function signinForm() {
+  const a = SIGNIN.accounts.find((x) => x.id === signinEdit) || null;
+  const on = (id) => (a ? (a.apps === 'all' ? id === 'all' : id !== 'all' && a.apps.includes(id)) : id === 'all');
+  const chip = (id, name) => `<button type="button" role="checkbox" data-act="signin-app" data-app="${esc(id)}" aria-checked="${on(id)}">${esc(name)}</button>`;
+  return `<form class="signin-form" data-form="signin" autocomplete="off" data-id="${a ? esc(a.id) : ''}">
+    <div class="set-title">${a ? `Edit ${esc(a.label)}` : 'Add an account'}</div>
+    <div class="signin-fields"><input class="text-in" name="label" maxlength="40" placeholder="Name, for example MMU or Work" aria-label="Name" value="${a ? esc(a.label) : ''}" autocomplete="off"></div>
+    <div class="signin-fields"><input class="text-in" name="email" type="email" maxlength="254" placeholder="you@student.mmu.edu.my" aria-label="Email" autocomplete="off" value="${a ? esc(a.email) : ''}"><input class="text-in" name="password" type="password" maxlength="256" placeholder="${a?.hasPassword ? 'Password (leave empty to keep it)' : 'Password'}" aria-label="Password" autocomplete="new-password"></div>
+    <div class="set-desc">Use it for</div>
+    <div class="chips" role="group" aria-label="Use it for">${chip('all', 'All apps')}${signinApps().map((s) => chip(s.id, s.name)).join('')}</div>
+    <div class="set-desc">Other sign-in pages (optional). For a university’s own login page, type its address, for example adfs.mmu.edu.my. Microsoft’s are always included.</div>
+    <div class="signin-fields"><input class="text-in" name="hosts" maxlength="300" placeholder="adfs.example.edu.my" aria-label="Other sign-in pages" value="${a ? esc(a.hosts.join(', ')) : ''}" autocomplete="off"></div>
+    ${signinMsg ? `<div class="set-desc err" role="alert">${esc(signinMsg)}</div>` : ''}
+    <div class="actions left"><button class="btn small primary" type="submit">Save</button><button class="btn small" type="button" data-act="signin-cancel">Cancel</button></div></form>`;
+}
 function signinGroup() {
   if (!SIGNIN) { hub.signIns?.('list').then((r) => { SIGNIN = r; if (setTab === 'apps') renderSettings(); }); return ''; }
-  const acct = SIGNIN.accounts.find((a) => a.id === 'microsoft');
-  const body = acct
-    ? row(`Microsoft account <span class="muted">· ${esc(acct.email)}</span>`, 'WakeUp types it into Microsoft’s sign-in page for Ebwise, Outlook and Teams. You still press Sign in, and approve any code or app prompt yourself.', '<button class="btn small danger" data-act="signin-forget">Forget</button>')
-    : !SIGNIN.strong
-      ? row('Microsoft account', 'WakeUp can’t keep a password safe here: this computer has no password store (keyring). Install and unlock GNOME Keyring or KWallet, then come back.')
-      : `<form class="signin-form" data-form="signin" autocomplete="off"><div class="set-text"><div class="set-title">Microsoft account</div><div class="set-desc">Your MMU email and password. WakeUp types them into Microsoft’s sign-in page for Ebwise, Outlook and Teams, and nowhere else.</div></div>
-          <div class="signin-fields"><input class="text-in" name="email" type="email" maxlength="254" placeholder="you@student.mmu.edu.my" aria-label="Email" autocomplete="off"><input class="text-in" name="password" type="password" maxlength="256" placeholder="Password" aria-label="Password" autocomplete="new-password"><button class="btn small primary" type="submit">Save</button></div>
-          ${signinMsg ? `<div class="set-desc err" role="alert">${esc(signinMsg)}</div>` : ''}</form>`;
-  return `<section class="set-group"><h2>Saved sign-in</h2><p class="set-lead">Kept encrypted on this computer only. It never syncs to your other devices, and WakeUp’s own pages can’t read the password back.</p><div class="set-card">${body}</div></section>`;
+  let body;
+  if (SIGNIN.locked) {
+    body = row('<span class="bad-text">Unlock your keyring to use saved sign-ins</span>', 'WakeUp can’t open your saved sign-ins while GNOME Keyring or KWallet is locked. Unlock it, then press Check again. If you can’t, remove them and add them again.',
+      '<button class="btn small" data-act="signin-recheck">Check again</button><button class="btn small danger" data-act="signin-clear">Remove all</button>');
+  } else if (!SIGNIN.strong) {
+    body = row('Saved sign-ins', 'WakeUp can’t keep a password safe here: this computer has no password store (keyring). Install and unlock GNOME Keyring or KWallet, then come back.');
+  } else {
+    body = SIGNIN.accounts.map((a) => (signinEdit === a.id ? signinForm()
+      : row(`${esc(a.label)}${a.label !== a.email ? ` <span class="muted">· ${esc(a.email)}</span>` : ''}`,
+        `Fills ${esc(appNames(a.apps))}${a.hosts.length ? `, and ${esc(a.hosts.join(', '))}` : ''}.${a.hasPassword ? '' : ' No password saved: WakeUp types the email only.'}`,
+        `<button class="btn small" data-act="signin-edit" data-sid="${esc(a.id)}">Edit</button><button class="btn small danger" data-act="signin-forget" data-sid="${esc(a.id)}">Forget</button>`))).join('')
+      + (signinEdit === 'new' ? signinForm()
+        : SIGNIN.accounts.length < (SIGNIN.max || 8) ? row(SIGNIN.accounts.length ? 'Another account' : 'Microsoft account', SIGNIN.accounts.length ? 'For example a work account just for Outlook and Teams.' : 'Your MMU email and password. WakeUp types them into the sign-in page for you.', '<button class="btn small" data-act="signin-add">Add</button>') : '');
+  }
+  return `<section class="set-group"><h2>Saved sign-ins</h2><p class="set-lead">Kept encrypted on this computer only. They never sync, and WakeUp’s own pages can’t read a password back. WakeUp types them in; you still press Sign in and approve any code yourself.</p><div class="set-card">${body}</div></section>`;
 }
 
 function sectionHtml(tab) {
@@ -294,8 +318,9 @@ function renderSettings() {
       if (e.target.dataset.form === 'nickname') saveNickname(e);
       else if (e.target.dataset.form === 'signin') {
         e.preventDefault(); const f = e.target;
-        hub.signIns('save', { id: 'microsoft', email: f.email.value, password: f.password.value })
-          .then((r) => { SIGNIN = r; signinMsg = ''; showNotice({ kind: 'success', title: 'Microsoft sign-in saved', detail: 'Encrypted on this computer.' }); })
+        const picked = [...f.querySelectorAll('[data-act="signin-app"][aria-checked="true"]')].map((b) => b.dataset.app);
+        hub.signIns('save', { id: f.dataset.id || undefined, label: f.label.value, email: f.email.value, password: f.password.value, hosts: f.hosts.value, apps: picked.includes('all') || !picked.length ? 'all' : picked })
+          .then((r) => { SIGNIN = r; signinMsg = ''; signinEdit = null; showNotice({ kind: 'success', title: 'Sign-in saved', detail: 'Encrypted on this computer.' }); })
           .catch((err) => { signinMsg = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); })
           .finally(() => { f.password.value = ''; renderSettings(); });
       } else onAppSubmit(e);
@@ -376,7 +401,16 @@ function onSettingsClick(e) {
   else if (act === 'pick-shots') hub.pickFolder('screenshots').then((dir) => { if (dir) save({ screenshotDir: dir }); });
   else if (act === 'reset-shots') save({ screenshotDir: '' });
   else if (act === 'tt-export') hub.exportPlanner();
-  else if (act === 'signin-forget') hub.signIns('forget', 'microsoft').then((r) => { SIGNIN = r; renderSettings(); showNotice({ kind: 'success', title: 'Saved sign-in forgotten' }); });
+  else if (act === 'signin-forget') hub.signIns('forget', t.dataset.sid).then((r) => { SIGNIN = r; renderSettings(); showNotice({ kind: 'success', title: 'Saved sign-in forgotten' }); });
+  else if (act === 'signin-clear') hub.signIns('forget', '*').then((r) => { SIGNIN = r; renderSettings(); showNotice({ kind: 'success', title: 'Saved sign-ins removed' }); });
+  else if (act === 'signin-recheck') { SIGNIN = null; renderSettings(); }
+  else if (act === 'signin-add' || act === 'signin-edit') { signinEdit = act === 'signin-add' ? 'new' : t.dataset.sid; signinMsg = ''; renderSettings(); $('#settings .signin-form input')?.focus(); }
+  else if (act === 'signin-cancel') { signinEdit = null; signinMsg = ''; renderSettings(); }
+  else if (act === 'signin-app') {
+    const group = t.closest('.chips'); const all = group.querySelector('[data-app="all"]');
+    if (t === all) group.querySelectorAll('[data-act="signin-app"]').forEach((b) => b.setAttribute('aria-checked', String(b === all)));
+    else { t.setAttribute('aria-checked', String(t.getAttribute('aria-checked') !== 'true')); all.setAttribute('aria-checked', String(!group.querySelector('[data-act="signin-app"]:not([data-app="all"])[aria-checked="true"]'))); }
+  }
   else if (act === 'sync-in') { SYNC = { ...SYNC, signingIn: true, error: null }; refreshSyncCard(); hub.sync('sign-in').then((st) => { if (st) { SYNC = st; refreshSyncCard(); } }); }
   else if (act === 'sync-cancel') hub.sync('cancel').then((st) => { if (st) { SYNC = st; refreshSyncCard(); } });
   else if (act === 'sync-now') hub.sync('now');

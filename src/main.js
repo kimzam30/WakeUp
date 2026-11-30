@@ -81,8 +81,9 @@ const isDocNav = (url) => hostIn(url, ['mmu.edu.my']) && /\/(pluginfile\.php|mod
 
 // ---- services: built-ins from services.json plus the user's own apps (Settings → Apps)
 const BUILTIN = require('./services.json');
-// saved Microsoft sign-in (Settings → Apps), filled only on Microsoft's sign-in pages (src/signins.js)
-const signIns = createSignIns({ app, safeStorage, log: (...a) => log(...a) });
+// saved sign-ins (Settings → Apps), filled only on the sign-in pages each account is set up for (src/signins.js)
+const signIns = createSignIns({ app, safeStorage, log: (...a) => log(...a),
+  onLocked: () => send('notice', { id: 'signins-locked', kind: 'error', title: 'Unlock your keyring to use saved sign-ins', detail: 'WakeUp couldn’t open your saved sign-ins. Unlock GNOME Keyring or KWallet, then reload this page.' }) });
 const BUILTIN_IDS = BUILTIN.map((s) => s.id);
 // Ebwise forgets its own sign-in whenever the app closes (a session-only cookie), but your Microsoft 365 sign-in is kept.
 // When the app's pane lands on its login page, press its "Microsoft 365" button for you (at most once a minute, so a failed
@@ -736,6 +737,7 @@ function openLinkWindow(url, svc) {
   linkHosts.set(token, l);
   const wc = view.webContents;
   trackLinkWindow(w, svc, true, wc);
+  wc.on('did-finish-load', () => signIns.fill(wc, svc.id)); // saved sign-ins work in link windows too
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(ev, () => sendLink(token));
   wc.on('page-title-updated', (_e, title) => { if (!w.isDestroyed()) w.setTitle(`${title} · ${APP}`); sendLink(token); });
   wc.on('before-input-event', (e, input) => { // Ctrl+W closes this window, Ctrl+R reloads, Ctrl+Shift+D docks it
@@ -814,7 +816,7 @@ function routeOpen(svc, { url, disposition }) {
 // Link rules, right-click menu and popups for a pane's page and every window it opens.
 function guard(wc, svc, { linkWindow = false } = {}) {
   wc.setWindowOpenHandler((d) => routeOpen(svc, d));
-  wc.on('did-create-window', (w, d) => { trackLinkWindow(w, svc, !isAuth(d.url)); w.webContents.on('did-finish-load', () => signIns.fill(w.webContents)); });
+  wc.on('did-create-window', (w, d) => { trackLinkWindow(w, svc, !isAuth(d.url)); w.webContents.on('did-finish-load', () => signIns.fill(w.webContents, svc.id)); });
   wc.on('context-menu', (_e, params) => contextMenu(wc, params, svc));
   if (linkWindow) return; // link windows browse freely; panes stay on their own sites
   wc.on('will-navigate', (e, url) => {
@@ -1087,7 +1089,7 @@ function createView(id) {
   wc.on('did-navigate-in-page', (_e, url, isMain) => { if (isMain) setUrl(url); });
   wc.on('did-finish-load', () => {
     signInAgain(id, wc);
-    signIns.fill(wc);
+    signIns.fill(wc, byId[id]?.from || id);
     if (state.settings.zoom !== 100) wc.setZoomFactor(state.settings.zoom / 100);
     if (!active()) return;
     if (p.status === 'error') return; // Chromium's error page finished; only retry() clears an error

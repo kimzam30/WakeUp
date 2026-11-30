@@ -1,5 +1,5 @@
 'use strict';
-// Saved sign-in (v3, A5) on the desktop. Microsoft's sign-in page is replaced by a local fake (this test profile's
+// Saved sign-ins (v3 A5, a list since v4 Phase 4) on the desktop. Microsoft's sign-in page is replaced by a local fake (this test profile's
 // Microsoft partition answers every https request itself), so the made-up test account never leaves this computer.
 // Checks: the password is stored encrypted (not readable in the file), WakeUp's page only gets the email back,
 // it's typed on the sign-in page, and never on another site.
@@ -22,12 +22,16 @@ test('saved sign-in: encrypted at rest, typed only on the Microsoft sign-in page
       return; }
     // a web page can't reach it: only WakeUp's own windows can
     await p.evaluate(() => toggleSettings(true)); await p.click('#settings [data-tab="apps"]');
+    await p.click('#settings [data-act="signin-add"]');
+    await p.fill('#settings .signin-form [name="label"]', 'MMU');
     await p.fill('#settings .signin-form [name="email"]', EMAIL);
     await p.fill('#settings .signin-form [name="password"]', PASS);
     await p.click('#settings .signin-form button[type="submit"]');
     await p.waitForSelector('#settings [data-act="signin-forget"]');
     const after = await p.evaluate(() => hub.signIns('list'));
-    assert.deepEqual(after.accounts, [{ id: 'microsoft', email: EMAIL }], 'the page gets the email, never the password');
+    assert.equal(after.accounts.length, 1);
+    assert.deepEqual([after.accounts[0].label, after.accounts[0].email, after.accounts[0].hasPassword, after.accounts[0].apps], ['MMU', EMAIL, true, 'all']);
+    assert.ok(!JSON.stringify(after).includes(PASS), 'the page gets the email, never the password');
     const raw = fs.readFileSync(path.join(w.profile, 'signins.bin'));
     assert.ok(!raw.includes(Buffer.from(PASS)) && !raw.includes(Buffer.from(EMAIL)), 'nothing readable in the file');
 
@@ -47,6 +51,12 @@ test('saved sign-in: encrypted at rest, typed only on the Microsoft sign-in page
     }, url);
     assert.deepEqual(await val('https://outlook.office.com/mail/'), ['', ''], 'not typed on another site');
     assert.deepEqual(await val('https://login.microsoftonline.com/common/oauth2/v2.0/authorize'), [EMAIL, PASS], 'typed on the sign-in page');
+
+    // a second account just for Teams comes first in Teams and stays out of Outlook
+    await p.evaluate(() => hub.signIns('save', { label: 'Work', email: 'work@example.com', password: 'work-pass-1', apps: ['teams'] }));
+    assert.deepEqual(await val('https://login.microsoftonline.com/common/oauth2/v2.0/authorize?again'), [EMAIL, PASS], 'Outlook still gets the All apps account');
+    const work = (await p.evaluate(() => hub.signIns('list'))).accounts.find((a) => a.label === 'Work');
+    await p.evaluate((id) => hub.signIns('forget', id), work.id);
 
     await p.click('#settings [data-act="signin-forget"]').catch(async () => { await p.evaluate(() => toggleSettings(true)); await p.click('#settings [data-tab="apps"]'); await p.click('#settings [data-act="signin-forget"]'); });
     await p.waitForFunction(() => hub.signIns('list').then((r) => !r.accounts.length));

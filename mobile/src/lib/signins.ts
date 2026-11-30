@@ -1,43 +1,70 @@
-// Saved sign-in on Android (v3, A5): one Microsoft account, kept in SecureStore (Android Keystore encryption),
-// never synced. It's typed into a web app only when that page is Microsoft's own sign-in page, and WakeUp never
-// presses Sign in for you. The same rules as the desktop (src/signins.js).
+// Saved sign-ins on Android (v4 Phase 4): a list of accounts, kept in SecureStore (Android Keystore encryption),
+// never synced. The rules and the fill script are shared with the desktop (src/shared/signin-fill.js), so both
+// apps behave the same. A password is typed only into a sign-in page the account is set up for, in the apps you
+// picked, and WakeUp never presses Sign in for you.
+/* eslint-disable @typescript-eslint/no-require-imports */
 import * as SecureStore from 'expo-secure-store';
 
-const KEY = 'signin.microsoft';
+export type AccountApps = 'all' | string[];
+type Account = { id: string; label: string; email: string; password: string; apps: AccountApps; hosts: string[] };
+export type PublicAccount = { id: string; label: string; email: string; hasPassword: boolean; apps: AccountApps; hosts: string[] };
+export type AccountDraft = { id?: string; label: string; email: string; password: string; apps: AccountApps; hosts: string };
+
+const F: {
+  MS_HOSTS: string[]; MAX_ACCOUNTS: number;
+  cleanAccount: (raw: unknown, old?: Account) => Account;
+  migrate: (stored: unknown) => Account[];
+  matching: (accounts: Account[], appId: string, url: string) => Account[];
+  fillScript: (accounts: Account[]) => string | null;
+  publicView: (a: Account) => PublicAccount;
+} = require('../../../src/shared/signin-fill.js');
+
+export const SIGNIN_HOSTS = F.MS_HOSTS;
+export const MAX_ACCOUNTS = F.MAX_ACCOUNTS;
+const KEY = 'signin.accounts';
+const OLD_KEY = 'signin.microsoft'; // v3: one Microsoft account
 const OPTS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
-export const SIGNIN_HOSTS = ['login.microsoftonline.com', 'login.microsoft.com', 'login.live.com'];
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
-type Account = { email: string; password: string };
 
-async function read(): Promise<Account | null> {
-  try { const v = await SecureStore.getItemAsync(KEY, OPTS); return v ? JSON.parse(v) : null; } catch { return null; }
+// locked = something is stored but the phone couldn't decrypt it (for example after a lock-screen reset)
+async function read(): Promise<{ accounts: Account[]; locked: boolean }> {
+  try {
+    const v = await SecureStore.getItemAsync(KEY, OPTS);
+    if (v) return { accounts: F.migrate(JSON.parse(v)), locked: false };
+    const old = await SecureStore.getItemAsync(OLD_KEY, OPTS);
+    if (!old) return { accounts: [], locked: false };
+    const accounts = F.migrate(JSON.parse(old));
+    await write(accounts); await SecureStore.deleteItemAsync(OLD_KEY, OPTS);
+    return { accounts, locked: false };
+  } catch { return { accounts: [], locked: true }; }
 }
-export async function savedEmail(): Promise<string | null> { return (await read())?.email ?? null; }
-export async function saveSignIn(email: string, password: string) {
-  email = email.trim();
-  if (!EMAIL.test(email)) throw new Error('That doesn’t look like an email address.');
-  if (!password || password.length > 256) throw new Error('Type the password for this account.');
-  await SecureStore.setItemAsync(KEY, JSON.stringify({ email, password }), OPTS);
+async function write(accounts: Account[]) {
+  if (!accounts.length) { await SecureStore.deleteItemAsync(KEY, OPTS); return; }
+  await SecureStore.setItemAsync(KEY, JSON.stringify({ v: 2, accounts }), OPTS);
 }
-export async function forgetSignIn() { await SecureStore.deleteItemAsync(KEY, OPTS); }
 
-// The script for a sign-in page: email on the first step, password on the next (the page changes steps without
-// loading, so it watches for up to two minutes). It checks the host again inside the page.
-export async function signInScript(url: string): Promise<string | null> {
-  let u: URL; try { u = new URL(url); } catch { return null; }
-  if (u.protocol !== 'https:' || !SIGNIN_HOSTS.includes(u.hostname)) return null;
-  const a = await read(); if (!a) return null;
-  return `(() => {
-    if (!${JSON.stringify(SIGNIN_HOSTS)}.includes(location.hostname) || window.__wakeupFilled) return; window.__wakeupFilled = true;
-    const E = ${JSON.stringify(a.email)}; const P = ${JSON.stringify(a.password)};
-    const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
-    const shown = (el) => el && el.offsetParent !== null && !el.disabled;
-    const done = { e: false, p: false }; const t0 = Date.now();
-    const tick = () => {
-      const e = document.querySelector('input[name="loginfmt"]'); if (!done.e && shown(e) && !e.value) { set(e, E); done.e = true; }
-      const p = document.querySelector('input[name="passwd"]'); if (!done.p && shown(p) && !p.value) { set(p, P); done.p = true; }
-      if ((done.e && done.p) || Date.now() - t0 > 120000) return; setTimeout(tick, 400);
-    };
-    tick();
-  })(); true;`;
+export async function listSignIns(): Promise<{ locked: boolean; accounts: PublicAccount[] }> {
+  const st = await read();
+  return { locked: st.locked, accounts: st.accounts.map(F.publicView) };
+}
+export async function saveSignIn(draft: AccountDraft) {
+  const st = await read();
+  if (st.locked) throw new Error('WakeUp can’t open your saved sign-ins on this phone. Remove them and add them again.');
+  const old = st.accounts.find((a) => a.id === draft.id);
+  if (!old && st.accounts.length >= MAX_ACCOUNTS) throw new Error(`You can save up to ${MAX_ACCOUNTS} accounts.`);
+  const a = F.cleanAccount(draft, old);
+  if (!old && !a.password) throw new Error('Type the password for this account.');
+  await write(old ? st.accounts.map((x) => (x.id === old.id ? a : x)) : [...st.accounts, a]);
+}
+// '*' removes every account, also when they can't be read any more
+export async function forgetSignIn(id: string) {
+  if (id === '*') { await SecureStore.deleteItemAsync(KEY, OPTS).catch(() => {}); await SecureStore.deleteItemAsync(OLD_KEY, OPTS).catch(() => {}); return; }
+  const st = await read(); if (st.locked) return;
+  await write(st.accounts.filter((a) => a.id !== id));
+}
+
+// The script for a sign-in page in this app, or null when no saved account is set up for it
+export async function signInScript(url: string, appId: string): Promise<string | null> {
+  if (!/^https:/.test(url)) return null;
+  const st = await read(); if (st.locked) return null;
+  return F.fillScript(F.matching(st.accounts, appId, url));
 }
