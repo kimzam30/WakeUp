@@ -41,6 +41,7 @@ if (location.protocol === 'file:' && /\/ui\/(index|pop|link)\.html$/.test(locati
   planner: () => ipcRenderer.invoke('init').then((s) => s.planner),
   setPlanner: (patch) => ipcRenderer.invoke('planner-set', patch),
   signIns: (action, data) => ipcRenderer.invoke('signins', action, data),
+  presets: (action, data) => ipcRenderer.invoke('presets', action, data),
   scanQr: (id) => ipcRenderer.invoke('qr-scan', id),
   exportPlanner: () => ipcRenderer.invoke('planner-export'),
   importPlanner: () => ipcRenderer.invoke('planner-import'),

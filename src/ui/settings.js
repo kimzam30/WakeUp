@@ -12,12 +12,14 @@ let SYNC = { signedIn: false, phase: 'off' }; // cloud sync status from main
 let SIGNIN = null; // saved sign-ins: {strong, locked, max, accounts:[{id, label, email, hasPassword, apps, hosts}]} from main (never a password)
 let signinEdit = null; // the account being edited, 'new', or null
 let signinMsg = ''; // the last save's error or result
+let UNIS = null; // universities: {builtIn, list, error, signedIn} from main
+let suggest = null; // "Suggest my university" form: null | {name, lmsName, lmsUrl, note, error, busy, sent}
 const syncAgo = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return !iso ? 'not yet' : m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(); };
 function syncRow() {
   const y = SYNC;
   if (!y.signedIn) {
     const busy = y.signingIn || y.phase === 'signing';
-    return row('Sync with Google', `See the same timetable, tasks and settings on your phone, tablet and other computers. Your Microsoft and Ebwise sign-ins stay on this device.${y.error ? `<br><span class="bad-text">Sign-in didn’t finish: ${esc(y.error)}</span>` : ''}`,
+    return row('Sync with Google', `See the same timetable, tasks and settings on your phone, tablet and other computers. Your Microsoft and ${esc(lmsName())} sign-ins stay on this device.${y.error ? `<br><span class="bad-text">Sign-in didn’t finish: ${esc(y.error)}</span>` : ''}`,
       busy ? '<span class="set-desc">Finish signing in in your browser…</span><button class="btn small" data-act="sync-cancel">Cancel</button>'
         : '<button class="btn small primary" data-act="sync-in">Sign in with Google</button>');
   }
@@ -30,7 +32,7 @@ function syncRow() {
     : `<button class="btn small" data-act="sync-now"${y.phase === 'syncing' ? ' disabled' : ''}>Sync now</button><button class="btn small" data-act="sync-out">Sign out</button>`;
   return row(`${avatarHtml(y)}Signed in as ${esc(y.name || y.email)}`, `${y.name ? `${esc(y.email)} · ` : ''}${state}${y.rejected ? `<br><span class="bad-text">${n(y.rejected, 'item')} couldn’t be saved online, so ${y.rejected === 1 ? 'it’s' : 'they’re'} only on this computer${y.refused?.length ? `: ${esc(y.refused.join(', '))}${y.rejected > y.refused.length ? '…' : ''}` : ''}.</span> <button class="link" data-act="sync-retry-refused">Try again</button>` : ''}`, actions)
     + row('What syncs', 'Your timetable, semester, tasks, theme, accent, Today layout, nickname, reminders and your own apps. Window layout, folders, notification choices and app sign-ins stay on each device. Signing out keeps everything on this computer. More in Privacy & Legal.')
-    + (y.weakKeyring ? row('Sign-in storage', '<span class="bad-text">Your sign-in isn’t locked away.</span> This computer has no password store (keyring), so WakeUp saves your sign-in without encryption. Install and unlock GNOME Keyring or KWallet to protect it.') : '');
+    + (y.weakKeyring ? row('Sign-in storage', `<span class="bad-text">Your sign-in isn’t locked away.</span> This computer has no password store (keyring), so WakeUp saves your sign-in without encryption.${META.platform === 'linux' ? ' Install and unlock GNOME Keyring or KWallet to protect it.' : ''}`) : '');
 }
 // only the Sync card changes when sync status does; the rest of the page stays as it is (keeps focus and scroll)
 function refreshSyncCard() {
@@ -59,19 +61,21 @@ function updateRow() {
   if (!u) return row('Updates', 'Checking how WakeUp was installed…');
   if (u.phase === 'unsupported') {
     return row('Updates', u.mode === 'dev' ? 'This is a developer copy of WakeUp. Update it with git pull.'
-      : 'To get updates automatically, install WakeUp with the installer or use the AppImage. For now, download the new version from GitHub.',
+      : 'This copy of WakeUp can’t update itself. Download the new version from GitHub when one comes out.',
     '<button class="btn small" data-act="upd-page">Releases</button>');
   }
   const pct = Math.round((u.progress || 0) * 100);
   const desc = u.phase === 'checking' ? 'Checking for updates…'
+    : u.phase === 'available' && u.mode === 'package' ? `WakeUp ${esc(u.latest)} is out. Download the new .${esc(u.pkg || 'deb')} and open it, or update with your package manager.${u.notes ? `<br><span class="upd-notes">${esc(u.notes).replace(/\n/g, '<br>')}</span>` : ''}`
     : u.phase === 'available' ? `WakeUp ${esc(u.latest)} is ready to install.${u.notes ? `<br><span class="upd-notes">${esc(u.notes).replace(/\n/g, '<br>')}</span>` : ''}`
       : u.phase === 'downloading' ? `Downloading ${esc(u.latest)}… ${pct}%`
         : u.phase === 'installing' ? `Installing ${esc(u.latest)}…`
-          : u.phase === 'ready' ? `WakeUp ${esc(u.latest)} is installed. Restart to start using it; your apps and layout come back as they are.`
+          : u.phase === 'ready' ? (u.mode === 'win-nsis' ? `WakeUp ${esc(u.latest)} is downloaded and checked. Restart to install it; your apps and layout come back as they are.` : `WakeUp ${esc(u.latest)} is installed. Restart to start using it; your apps and layout come back as they are.`)
             : u.phase === 'error' ? `<span class="bad-text">${esc(u.error || 'The update didn’t work.')}</span> Nothing was changed.`
               : u.phase === 'current' ? `You have the latest version.${u.checkedAt ? ` Checked ${syncAgo(new Date(u.checkedAt).toISOString())}.` : ''}`
                 : 'WakeUp checks GitHub for a new version a few times a day.';
-  const ctl = u.phase === 'available' ? '<button class="btn small primary" data-act="upd-install">Update now</button><button class="btn small" data-act="upd-page">What’s new</button>'
+  const ctl = u.phase === 'available' && u.mode === 'package' ? '<button class="btn small primary" data-act="upd-page">Download</button>'
+    : u.phase === 'available' ? '<button class="btn small primary" data-act="upd-install">Update now</button><button class="btn small" data-act="upd-page">What’s new</button>'
     : u.phase === 'downloading' ? '<button class="btn small" data-act="upd-cancel">Cancel</button>'
       : u.phase === 'ready' ? '<button class="btn small primary" data-act="upd-restart">Restart now</button>'
         : u.phase === 'installing' ? '' : `<button class="btn small" data-act="upd-check"${u.phase === 'checking' ? ' disabled' : ''}>Check for updates</button>`;
@@ -97,7 +101,7 @@ function toggleSettings(open = !settingsOpen) {
   if (open && menuOpen) toggleMenu(false);
   if (open) { closePopover(); closeOverlay(); }
   $('#settings').hidden = !open;
-  if (open) { SIGNIN = null; signinEdit = null; renderSettings(); $(`#settings .set-nav [data-tab="${setTab}"]`)?.focus(); } // the keyring is checked again each time
+  if (open) { SIGNIN = null; signinEdit = null; UNIS = null; suggest = null; renderSettings(); $(`#settings .set-nav [data-tab="${setTab}"]`)?.focus(); } // the keyring is checked again each time
   render();
 }
 async function save(patch) {
@@ -137,19 +141,53 @@ function signinGroup() {
   if (!SIGNIN) { hub.signIns?.('list').then((r) => { SIGNIN = r; if (setTab === 'apps') renderSettings(); }); return ''; }
   let body;
   if (SIGNIN.locked) {
-    body = row('<span class="bad-text">Unlock your keyring to use saved sign-ins</span>', 'WakeUp can’t open your saved sign-ins while GNOME Keyring or KWallet is locked. Unlock it, then press Check again. If you can’t, remove them and add them again.',
+    body = row('<span class="bad-text">Unlock your keyring to use saved sign-ins</span>', `WakeUp can’t open your saved sign-ins while ${META.platform === 'linux' ? 'GNOME Keyring or KWallet' : 'your system’s password store'} is locked. Unlock it, then press Check again. If you can’t, remove them and add them again.`,
       '<button class="btn small" data-act="signin-recheck">Check again</button><button class="btn small danger" data-act="signin-clear">Remove all</button>');
   } else if (!SIGNIN.strong) {
-    body = row('Saved sign-ins', 'WakeUp can’t keep a password safe here: this computer has no password store (keyring). Install and unlock GNOME Keyring or KWallet, then come back.');
+    body = row('Saved sign-ins', `WakeUp can’t keep a password safe here: this computer has no password store (keyring).${META.platform === 'linux' ? ' Install and unlock GNOME Keyring or KWallet, then come back.' : ''}`);
   } else {
     body = SIGNIN.accounts.map((a) => (signinEdit === a.id ? signinForm()
       : row(`${esc(a.label)}${a.label !== a.email ? ` <span class="muted">· ${esc(a.email)}</span>` : ''}`,
         `Fills ${esc(appNames(a.apps))}${a.hosts.length ? `, and ${esc(a.hosts.join(', '))}` : ''}.${a.hasPassword ? '' : ' No password saved: WakeUp types the email only.'}`,
         `<button class="btn small" data-act="signin-edit" data-sid="${esc(a.id)}">Edit</button><button class="btn small danger" data-act="signin-forget" data-sid="${esc(a.id)}">Forget</button>`))).join('')
       + (signinEdit === 'new' ? signinForm()
-        : SIGNIN.accounts.length < (SIGNIN.max || 8) ? row(SIGNIN.accounts.length ? 'Another account' : 'Microsoft account', SIGNIN.accounts.length ? 'For example a work account just for Outlook and Teams.' : 'Your MMU email and password. WakeUp types them into the sign-in page for you.', '<button class="btn small" data-act="signin-add">Add</button>') : '');
+        : SIGNIN.accounts.length < (SIGNIN.max || 8) ? row(SIGNIN.accounts.length ? 'Another account' : 'Microsoft account', SIGNIN.accounts.length ? 'For example a work account just for Outlook and Teams.' : `Your ${esc(SET.universityPreset?.short || (SET.university === 'mmu' ? 'MMU' : 'university'))} email and password. WakeUp types them into the sign-in page for you.`, '<button class="btn small" data-act="signin-add">Add</button>') : '');
   }
   return `<section class="set-group"><h2>Saved sign-ins</h2><p class="set-lead">Kept encrypted on this computer only. They never sync, and WakeUp’s own pages can’t read a password back. WakeUp types them in; you still press Sign in and approve any code yourself.</p><div class="set-card">${body}</div></section>`;
+}
+
+// ---- your university (v4 Phase 7): sets up its learning site and keeps its pages inside WakeUp
+const allPresets = () => (UNIS ? [...UNIS.builtIn.filter((p) => p.id !== 'other'), ...UNIS.list, ...UNIS.builtIn.filter((p) => p.id === 'other')] : []);
+const presetLabel = (p) => (p.short && p.short !== p.name ? `${p.name} (${p.short})` : p.name);
+function suggestForm() {
+  const f = suggest;
+  if (f.sent) return row('Thanks, your suggestion was sent', 'Kim checks each one by hand. When your university is added, it shows up in the list above.', '<button class="btn small" data-act="suggest-close">Done</button>');
+  const mine = SET.customApps.filter((c) => !c.ai);
+  return `<form class="app-form" data-form="suggest" novalidate>
+    <div class="fields">
+      <label class="wide"><span>University</span><input name="name" maxlength="80" placeholder="Universiti Sains Malaysia" value="${esc(f.name)}" required></label>
+      <label><span>Learning site name</span><input name="lmsName" maxlength="32" placeholder="eLearn" value="${esc(f.lmsName)}"></label>
+      <label class="wide"><span>Learning site address</span><input name="lmsUrl" type="url" placeholder="https://elearning.example.edu.my" value="${esc(f.lmsUrl)}"></label>
+      <label class="wide"><span>Anything to add (optional)</span><input name="note" maxlength="500" placeholder="How you sign in, other sites students use…" value="${esc(f.note)}"></label>
+    </div>
+    <p class="set-desc">${mine.length ? `Your own apps go with it: ${esc(mine.map((c) => c.name).join(', '))}. ` : ''}Your email and passwords are never sent.</p>
+    <p class="form-error" role="alert">${esc(f.error || '')}</p>
+    <div class="actions left"><button class="btn small primary" type="submit"${f.busy ? ' disabled' : ''}>${f.busy ? 'Sending…' : 'Send suggestion'}</button><button class="btn small" type="button" data-act="suggest-close">Cancel</button></div></form>`;
+}
+function universityGroup() {
+  if (!UNIS) { hub.presets?.('list').then((r) => { UNIS = r; if (setTab === 'apps') renderSettings(); }); }
+  const list = UNIS ? allPresets() : [];
+  const cur = list.find((p) => p.id === SET.university) || SET.universityPreset || { id: SET.university, name: SET.university === 'other' ? 'Another university' : 'Multimedia University (MMU)' };
+  if (!list.some((p) => p.id === cur.id)) list.unshift(cur);
+  const lms = APPS.find((x) => x.id === 'ebwise');
+  const desc = SET.university === 'other' ? 'Outlook, Teams and your timetable, without a learning site. Add your university’s sites below under Add your own.'
+    : `Adds ${esc(lms?.name || 'its learning site')} to your apps and keeps the university’s own pages inside WakeUp.`;
+  return group('Your university',
+    row('University', `${desc}${UNIS?.error ? ` <span class="bad-text">${esc(UNIS.error)}</span>` : ''}`,
+      `<select data-k="university" aria-label="Your university">${list.map((p) => `<option value="${esc(p.id)}"${p.id === cur.id ? ' selected' : ''}>${esc(presetLabel(p))}</option>`).join('')}</select>`)
+    + (suggest ? suggestForm()
+      : row('Not on the list?', UNIS && !UNIS.signedIn ? 'Sign in with Google (Settings → General) to suggest yours. Kim checks each one before it’s added.' : 'Suggest it with your setup. Kim checks each one before it’s added for everyone.',
+        `<button class="btn small" data-act="suggest-open"${UNIS && !UNIS.signedIn ? ' disabled' : ''}>Suggest my university</button>`)));
 }
 
 function sectionHtml(tab) {
@@ -161,7 +199,7 @@ function sectionHtml(tab) {
       + group('Starting up',
       row('Start at login', 'WakeUp opens hidden in the tray when you sign in to your computer.', sw('autostart', META.autostart, 'Start at login'))
       + row('Start hidden in the tray', 'Launch without showing the window. Click the tray icon to bring it up.', sw('startHidden', S.startHidden, 'Start hidden'))
-      + row('At launch, open', 'Pick one app if you usually only need, say, Ebwise.', sel('launch', S.launch, [['last', 'Whatever I had open'], ['home', 'Today'], ...SV.map((s) => [s.id, `${s.name} only`])], 'At launch, open')))
+      + row('At launch, open', `Pick one app if you usually only need, say, ${esc(lmsName())}.`, sel('launch', S.launch, [['last', 'Whatever I had open'], ['home', 'Today'], ...SV.map((s) => [s.id, `${s.name} only`])], 'At launch, open')))
       + group('Closing the window',
         row('When you close the window', S.onClose === 'tray' ? 'WakeUp keeps running in the tray, so mail and Teams notifications still arrive.' : S.onClose === 'minimize' ? 'The window goes to the dock instead of closing.' : 'WakeUp quits completely. You won’t get notifications until you open it again.',
           seg('onClose', S.onClose, [['tray', 'Keep in tray'], ['minimize', 'Minimise'], ['quit', 'Quit']], 'When you close the window')))
@@ -199,12 +237,12 @@ function sectionHtml(tab) {
         <p class="form-error" role="alert">${esc(f.error || '')}</p>
         <div class="actions left"><button class="btn primary" type="submit">${f.id ? 'Save changes' : 'Add app'}</button><button class="btn" type="button" data-act="form-cancel">Cancel</button></div>
       </form>` : '<button class="btn" data-act="add">+ Add an app</button>';
-    return `<section class="set-group"><h2>Your apps</h2><p class="set-lead">Hidden apps disappear from the sidebar and stop running. Order sets their <kbd>Ctrl</kbd> number.</p>
+    return `${universityGroup()}<section class="set-group"><h2>Your apps</h2><p class="set-lead">Hidden apps disappear from the sidebar and stop running. Order sets their <kbd>Ctrl</kbd> number.</p>
       <div class="set-card apps"><div class="app-row head" aria-hidden="true"><span></span><span></span><span>Show</span><span>Keep running</span><span>Notify</span><span></span></div>${rows}</div></section>
       ${signinGroup()}
       <section class="set-group"><h2>AI assistants</h2><p class="set-lead">Pick one to add it. Each one you add has its own sign-in, so you can add the same AI twice for two accounts (for example personal and work). Google often blocks “Continue with Google” inside apps; if it does, sign in with your email instead.</p>
         <div class="set-card pad"><div class="ai-grid">${AI_PRESETS.map(([n, u, c]) => `<button class="ai-pick" data-act="add-ai" data-name="${esc(n)}" data-url="${esc(u)}" data-color="${esc(c)}"><span class="ai-dot" aria-hidden="true" data-c="${esc(c)}">${esc(n[0])}</span><span>${esc(n)}</span>${SET.customApps.some((a) => a.url === u) ? '<small>Add another account</small>' : ''}</button>`).join('')}<button class="ai-pick" data-act="add-ai" data-name="" data-url="" data-color="#6b6a67"><span class="ai-dot other">${btnSvg('plus')}</span><span>Other AI…</span></button></div></div></section>
-      <section class="set-group"><h2>Add your own</h2><p class="set-lead">Any website that works in a browser: Notion, your MMU portal, a class forum…</p><div class="set-card pad">${form}</div></section>`;
+      <section class="set-group"><h2>Add your own</h2><p class="set-lead">Any website that works in a browser: Notion, your university portal, a class forum…</p><div class="set-card pad">${form}</div></section>`;
   }
   if (tab === 'timetable') {
     return group('Reminders',
@@ -243,9 +281,9 @@ function sectionHtml(tab) {
   if (tab === 'links') {
     return group('Opening links',
       row('Links to other websites', 'Ctrl+click or middle-click a link to always open it in your browser.', seg('externalLinks', S.externalLinks, [['browser', 'My browser'], ['window', 'WakeUp window']], 'Links to other websites'))
-      + row('Ebwise files (PDFs, slides)', S.docLinks === 'beside' ? 'Opens next to Ebwise, so you can read and browse at the same time.' : S.docLinks === 'full' ? 'Fills the WakeUp window. Click Ebwise in the sidebar to go back.' : S.docLinks === 'window' ? 'Opens in its own window that stays signed in.' : 'Opens in your browser, which may ask you to sign in again.',
-        sel('docLinks', S.docLinks, [['beside', 'Beside the app'], ['full', 'Full screen'], ['window', 'Own window'], ['browser', 'My browser']], 'Ebwise files'))
-      + row('SharePoint and OneDrive previews', 'Open in a WakeUp window where you stay signed in. If Ebwise files are set to open in your browser, these do too.')
+      + row(`${esc(lmsName())} files (PDFs, slides)`, S.docLinks === 'beside' ? `Opens next to ${esc(lmsName())}, so you can read and browse at the same time.` : S.docLinks === 'full' ? `Fills the WakeUp window. Click ${esc(lmsName())} in the sidebar to go back.` : S.docLinks === 'window' ? 'Opens in its own window that stays signed in.' : 'Opens in your browser, which may ask you to sign in again.',
+        sel('docLinks', S.docLinks, [['beside', 'Beside the app'], ['full', 'Full screen'], ['window', 'Own window'], ['browser', 'My browser']], `${lmsName()} files`))
+      + row('SharePoint and OneDrive previews', `Open in a WakeUp window where you stay signed in. If ${esc(lmsName())} files are set to open in your browser, these do too.`)
       + row('Email addresses', 'Clicking an email address starts a new message in Outlook.')
       + row('Teams meeting links', 'Links to Teams meetings and chats open in the Teams app.'))
       + group('', row('Right-click menu', 'Right-click a link to open it in your browser or a WakeUp window, copy it, or save it. Right-click a misspelled word for suggestions.'));
@@ -326,10 +364,12 @@ function renderSettings() {
           .then((r) => { SIGNIN = r; signinMsg = ''; signinEdit = null; showNotice({ kind: 'success', title: 'Sign-in saved', detail: 'Encrypted on this computer.' }); })
           .catch((err) => { signinMsg = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); })
           .finally(() => { f.password.value = ''; renderSettings(); });
-      } else onAppSubmit(e);
+      } else if (e.target.dataset.form === 'suggest') sendSuggestion(e);
+      else onAppSubmit(e);
     });
     el.addEventListener('input', (e) => {
       if (e.target.name === 'nickname') { const f = e.target.form; const dirty = e.target.value.trim() !== (SET.nickname || ''); f.classList.toggle('dirty', dirty); f.classList.remove('saved', 'failed'); $('.save-state', f).textContent = dirty ? 'Not saved yet' : ''; return; }
+      if (e.target.form?.dataset.form === 'suggest' && suggest) { suggest[e.target.name] = e.target.value; return; }
       if (appForm && e.target.name in appForm) appForm[e.target.name] = e.target.value;
     });
   }
@@ -407,6 +447,8 @@ function onSettingsClick(e) {
   else if (act === 'signin-forget') hub.signIns('forget', t.dataset.sid).then((r) => { SIGNIN = r; renderSettings(); showNotice({ kind: 'success', title: 'Saved sign-in forgotten' }); });
   else if (act === 'signin-clear') hub.signIns('forget', '*').then((r) => { SIGNIN = r; renderSettings(); showNotice({ kind: 'success', title: 'Saved sign-ins removed' }); });
   else if (act === 'signin-recheck') { SIGNIN = null; renderSettings(); }
+  else if (act === 'suggest-open') { const lms = APPS.find((x) => x.id === 'ebwise'); suggest = { name: '', lmsName: SET.university === 'other' ? '' : lms?.name || '', lmsUrl: '', note: '', error: '' }; renderSettings(); $('#settings [data-form="suggest"] input')?.focus(); }
+  else if (act === 'suggest-close') { suggest = null; renderSettings(); }
   else if (act === 'signin-add' || act === 'signin-edit') { signinEdit = act === 'signin-add' ? 'new' : t.dataset.sid; signinMsg = ''; renderSettings(); $('#settings .signin-form input')?.focus(); }
   else if (act === 'signin-cancel') { signinEdit = null; signinMsg = ''; renderSettings(); }
   else if (act === 'signin-app') {
@@ -448,7 +490,19 @@ function onSettingsClick(e) {
 function onSettingsChange(e) {
   const t = e.target; const k = t.dataset?.k; if (!k) return;
   if (t.tagName !== 'SELECT') return;
+  if (k === 'university') {
+    const p = allPresets().find((x) => x.id === t.value); if (!p) return;
+    save({ university: p.id, universityPreset: UNIS.builtIn.some((b) => b.id === p.id) ? null : p }).then((ok) => ok && showNotice({ id: 'university', kind: 'success', title: `Set up for ${p.short || p.name}`, detail: p.lms ? `${p.lms.name} is in your apps.` : 'Add your university’s sites under Add your own.' }));
+    return;
+  }
   save({ [k]: ['sleepMinutes', 'zoom', 'reminders'].includes(k) ? Number(t.value) : t.value });
+}
+function sendSuggestion(e) {
+  e.preventDefault(); const f = suggest; if (!f || f.busy) return;
+  f.busy = true; f.error = ''; renderSettings();
+  const apps = SET.customApps.filter((c) => !c.ai).map((c) => ({ name: c.name, url: c.url }));
+  hub.presets('submit', { name: f.name, lmsName: f.lmsName, lmsUrl: f.lmsUrl.trim() && !/^[a-z]+:\/\//i.test(f.lmsUrl.trim()) ? `https://${f.lmsUrl.trim()}` : f.lmsUrl.trim(), note: f.note, apps })
+    .then((r) => { if (suggest !== f) return; f.busy = false; if (r?.error) f.error = r.error; else f.sent = true; renderSettings(); });
 }
 function onAppSubmit(e) {
   e.preventDefault();

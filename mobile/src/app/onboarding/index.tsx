@@ -1,4 +1,4 @@
-// First run: welcome → sign in (or not) → semester → classes → apps → notifications → done.
+// First run: welcome → sign in (or not) → university → semester → classes → apps → notifications → done.
 // Signing in to an account that already has a timetable goes welcome → sign in → "welcome back" → notifications → done.
 // The place you're at is saved, so a restart continues where you left off; back retraces the steps you took.
 // Finishing is a one-way door: the root layout swaps this route out, so back can't return here.
@@ -12,13 +12,15 @@ import { DateField } from '../../ui/DateField';
 import { Icon } from '../../ui/Icon';
 import { R, S, useTheme } from '../../ui/theme';
 import { Planner } from '../../lib/shared';
-import { BUILTIN_APPS, kv, setOnboarded, setPlanner, setSettings, useStore } from '../../lib/store';
+import { builtinApps, kv, pickUniversity, setOnboarded, setPlanner, setSettings, useStore } from '../../lib/store';
+import { lmsName, presetOf, usePresets } from '../../lib/presets';
+import { UniversityList } from '../../ui/SettingsSections';
 import { cloudSummary, signIn } from '../../lib/sync';
 import { askPermission, openSystemSettings, rescheduleSoon, type Permission } from '../../lib/reminders';
 import { DAYS, classLabel, classSub, fmtTime } from '../../lib/format';
 
-type Step = 'welcome' | 'sync' | 'back' | 'semester' | 'classes' | 'apps' | 'notify' | 'done';
-const NEW_PATH: Step[] = ['welcome', 'sync', 'semester', 'classes', 'apps', 'notify', 'done'];
+type Step = 'welcome' | 'sync' | 'back' | 'university' | 'semester' | 'classes' | 'apps' | 'notify' | 'done';
+const NEW_PATH: Step[] = ['welcome', 'sync', 'university', 'semester', 'classes', 'apps', 'notify', 'done'];
 const BACK_PATH: Step[] = ['welcome', 'sync', 'back', 'notify', 'done'];
 const AI: [string, string, string][] = [['ChatGPT', 'https://chatgpt.com/', '#10a37f'], ['Claude', 'https://claude.ai/', '#d97757'], ['Copilot', 'https://copilot.microsoft.com/', '#2b63d9'], ['Perplexity', 'https://www.perplexity.ai/', '#20808d']];
 
@@ -37,6 +39,8 @@ export default function Onboarding() {
   const planner = useStore((x) => x.planner);
   const sync = useStore((x) => x.sync);
   const cover = size === 'cover';
+  const unis = usePresets();
+  const term = presetOf(s).term;
   const path = returning ? BACK_PATH : NEW_PATH;
   const go = (to: Step) => setTrail((t) => (t[t.length - 1] === to ? t : [...t, to]));
   const next = () => { const k = path.indexOf(step); go(path[Math.min(k + 1, path.length - 1)]); };
@@ -60,7 +64,7 @@ export default function Onboarding() {
     setBusy(true);
     try {
       const sum = await cloudSummary().catch(() => null);
-      if (sum?.has) { setReturning({ classes: sum.classes, tasks: sum.tasks }); go('back'); } else { setReturning(null); go('semester'); }
+      if (sum?.has) { setReturning({ classes: sum.classes, tasks: sum.tasks }); go('back'); } else { setReturning(null); go('university'); }
     } finally { setBusy(false); }
   };
   const google = async () => {
@@ -100,10 +104,10 @@ export default function Onboarding() {
       content = <>
         {sync.signedIn ? <Card><Row><Icon name="check" color={c.good} /><Txt style={{ flex: 1 }}>{`Signed in as ${sync.email}`}</Txt></Row></Card> : null}
         {sync.error && !sync.signedIn ? <Txt kind="small" style={{ color: c.bad }}>{`Sign-in didn’t finish: ${sync.error}`}</Txt> : null}
-        <Txt kind="small" muted>We only store your timetable, tasks and settings. Your Microsoft and Ebwise sign-ins stay on this device.</Txt>
+        <Txt kind="small" muted>We only store your timetable, tasks and settings. {`Your Microsoft and ${lmsName(s)} sign-ins stay on this device.`}</Txt>
       </>;
       primary = sync.signedIn ? [busy ? 'Checking your account…' : 'Continue', afterSignIn] : [busy ? 'Waiting for Google…' : 'Continue with Google', google];
-      secondary = sync.signedIn || busy ? null : ['Use without an account', () => { setReturning(null); go('semester'); }];
+      secondary = sync.signedIn || busy ? null : ['Use without an account', () => { setReturning(null); go('university'); }];
       break;
     case 'back': {
       const n = returning?.tasks ?? 0;
@@ -118,10 +122,18 @@ export default function Onboarding() {
       );
       break;
     }
-    case 'semester':
-      title = 'When does this trimester run?'; body = 'Week numbers and breaks come from these dates.';
+    case 'university':
+      title = 'Where do you study?'; body = 'WakeUp sets up your university’s learning site for you. You can change this later in Settings → Apps.';
       content = <>
-        <Field label="Name" value={sem.name} onChangeText={(name) => setSem({ ...sem, name })} placeholder="e.g. Trimester 2530" maxLength={60} returnKeyType="done" />
+        <UniversityList all={unis.all} current={s.university ?? 'mmu'} onPick={pickUniversity} />
+        {unis.loading ? <Txt kind="small" muted>Looking for more universities…</Txt> : null}
+        <Txt kind="small" muted>Not on the list? Pick Another university. Once you’re signed in, you can suggest yours in Settings → Apps.</Txt>
+      </>;
+      break;
+    case 'semester':
+      title = `When does this ${term.toLowerCase()} run?`; body = 'Week numbers and breaks come from these dates.';
+      content = <>
+        <Field label="Name" value={sem.name} onChangeText={(name) => setSem({ ...sem, name })} placeholder={term === 'Trimester' ? 'e.g. Trimester 2530' : `e.g. ${term} 1, 2026/27`} maxLength={60} returnKeyType="done" />
         <View style={{ flexDirection: 'row', gap: S(3), flexWrap: 'wrap' }}>
           <DateField label="Starts" value={sem.start} onChange={(start) => setSem({ ...sem, start })} />
           <DateField label="Ends" value={sem.end} onChange={(end) => setSem({ ...sem, end })} />
@@ -155,7 +167,7 @@ export default function Onboarding() {
     case 'apps':
       title = 'Which apps do you use for class?'; body = 'You’ll sign in to each one the first time you open it.';
       content = <>
-        <Card>{BUILTIN_APPS.map((a, k) => (
+        <Card>{builtinApps(s).map((a, k) => (
           <View key={a.id}>{k ? <Divider inset={16} /> : null}
             <Row><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: a.color }} /><Txt style={{ flex: 1 }}>{a.name}</Txt>
               <Switch label={a.name} value={s.apps.includes(a.id)} onChange={(on) => setSettings({ apps: on ? [...s.apps, a.id] : s.apps.filter((x) => x !== a.id) })} /></Row>

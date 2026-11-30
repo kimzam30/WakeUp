@@ -291,14 +291,14 @@ function TimetableView(root) {
       <div class="hub-next">${next ? `<span class="lbl">Next · ${esc(when)}</span><b>${fmtTime(next.start)} – ${fmtTime(next.end)}</b><span>${esc([KIND[next.kind], next.section, next.mode === 'online' ? 'Online' : next.venue || 'No venue set'].filter(Boolean).join(' · '))}</span>${next.notes?.length ? `<span class="warn">${esc(Planner.notesLine(next.notes))}</span>` : ''}` : '<span class="muted">No meetings in the next four weeks.</span>'}</div>
       <div class="hub-acts">
         ${join ? `<button class="btn small primary" data-act="join" data-link="${esc(join)}">${btnSvg('video')}Join</button>` : ''}
-        ${c.course ? `<button class="btn small" data-act="join" data-link="${esc(c.course)}">${btnSvg('link')}Open in Ebwise</button>` : ''}
+        ${c.course ? `<button class="btn small" data-act="join" data-link="${esc(c.course)}">${btnSvg('link')}Open in ${esc(lmsName())}</button>` : ''}
         <button class="btn small" data-act="focus-class" data-id="${esc(c.id)}">${btnSvg('target')}Focus</button>
         <span class="grow"></span><button class="btn small" data-act="edit-class" data-id="${esc(c.id)}">${btnSvg('edit')}Edit class</button>
       </div>
       ${classTasks(c)}
       <div class="hub-sec"><h4>Notes</h4>${c.notes ? `<p class="hub-notes">${esc(c.notes)}</p>` : '<p class="muted small">Group members, lecturer, room… Add notes in Edit class.</p>'}</div>
       <div class="hub-sec"><h4>Every week</h4><ul class="rows">${sessions.map((x) => `<li><span class="hub-day">${DAYS[x.day]}</span><span class="grow">${esc(KIND[x.kind])} · ${fmtTime(x.start)} – ${fmtTime(x.end)}<small>${esc([x.section, x.mode === 'online' ? 'Online' : x.venue || 'No venue set'].filter(Boolean).join(' · '))}</small></span>${x.mode === 'online' && x.link ? `<button class="btn small" data-act="join" data-link="${esc(x.link)}">Join</button>` : ''}</li>`).join('')}</ul></div>
-      <p class="muted small">${wk ? `Focus this week: ${mins(wk.mins)} in ${wk.sessions} session${wk.sessions === 1 ? '' : 's'}` : 'No focus on this class yet this week.'}${c.course ? '' : ' Paste its Ebwise course link in Edit class.'}</p>
+      <p class="muted small">${wk ? `Focus this week: ${mins(wk.mins)} in ${wk.sessions} session${wk.sessions === 1 ? '' : 's'}` : 'No focus on this class yet this week.'}${c.course ? '' : ` Paste its ${esc(lmsName())} course link in Edit class.`}</p>
     </div>`;
   }
 
@@ -352,7 +352,7 @@ function TimetableView(root) {
       return `<form class="sheet-card editor" data-c="${esc(d.color)}" novalidate role="dialog" aria-label="${s.isNew ? 'New class' : 'Edit class'}">
         <div class="ed-head"><h3>${s.isNew ? 'New class' : 'Edit class'}</h3><button type="button" class="hbtn" data-act="close" aria-label="Close">${btnSvg('close')}</button></div>
         <div class="row2">${field('Code', inp('code', d.code, 'maxlength="20" placeholder="e.g. CSP1123"'))}${field('Name', inp('name', d.name, 'maxlength="80" placeholder="e.g. Mini IT Project"'))}</div>
-        ${field('Ebwise course (optional)', inp('course', d.course, 'type="url" maxlength="2000" placeholder="Paste the course page\'s link"'), 'wide')}
+        ${field(`${esc(lmsName())} course (optional)`, inp('course', d.course, 'type="url" maxlength="2000" placeholder="Paste the course page\'s link"'), 'wide')}
         <div class="pick-row"><span class="lbl">Icon</span><div class="icons" data-c="${esc(d.color)}">${CLASS_ICONS.map((i) => `<button type="button" data-icon="${i}" aria-pressed="${d.icon === i}" aria-label="Icon: ${i}" title="${i}">${classSvg(i)}</button>`).join('')}</div></div>
         <div class="pick-row"><span class="lbl">Colour</span><div class="colors">${CLASS_COLORS.map((col) => `<button type="button" data-color="${col}" data-c="${col}" aria-pressed="${d.color === col}" aria-label="Colour ${col}"></button>`).join('')}</div></div>
         <h4>Weekly sessions</h4>
@@ -533,7 +533,7 @@ function TimetableView(root) {
       s.error = !d.code.trim() && !d.name.trim() ? 'Give the class a code or a name.'
         : d.sessions.some((x) => !x.start || !x.end || x.end <= x.start) ? 'Each session needs an end time after its start time.'
           : d.sessions.some((x) => x.mode === 'online' && x.link && !isLink(x.link)) ? 'Meeting links need to be full https:// addresses.'
-            : (d.course || '').trim() && !isLink(d.course.trim()) ? 'The Ebwise link has to start with https://' : '';
+            : (d.course || '').trim() && !isLink(d.course.trim()) ? `The ${lmsName()} link has to start with https://` : '';
       if (s.error) { renderSheet(); return; }
       const { course, notes, ...rest } = d; const co = (course || '').trim(); const no = (notes || '').trim(); // empty ones aren't kept
       const clean = { ...rest, code: d.code.trim(), name: d.name.trim() || d.code.trim(), ...(co ? { course: co } : null), ...(no ? { notes: no } : null) };

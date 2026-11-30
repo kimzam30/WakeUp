@@ -9,9 +9,10 @@ import { Button, Card, Divider, Field, Row, Segmented, Sheet, Switch, TALL, Txt,
 import { Icon } from './Icon';
 import { S, useTheme } from './theme';
 import { TimeField } from './DateField';
-import { BUILTIN_APPS, closeApp, setOnboarded, setSettings, useStore } from '../lib/store';
+import { builtinApps, closeApp, pickUniversity, setOnboarded, setSettings, useStore } from '../lib/store';
+import { P, lmsName, presetLabel, usePresets, type Preset } from '../lib/presets';
 import { cancelUpdate, checkForUpdate, installUpdate, setAutoUpdate, useUpdate } from '../lib/updater';
-import { deleteCloudData, flush, retryRefused, signIn, signOut } from '../lib/sync';
+import { deleteCloudData, flush, retryRefused, signIn, signOut, submitPreset } from '../lib/sync';
 import { askPermission, openSystemSettings, permission, rescheduleSoon, type Permission } from '../lib/reminders';
 import { fmtTime } from '../lib/format';
 import type { WebApp } from '../lib/types';
@@ -44,6 +45,7 @@ export function SectionBody({ id }: { id: SecId }) {
 function SyncCard() {
   const { c } = useTheme();
   const sync = useStore((x) => x.sync);
+  const s = useStore((x) => x.settings);
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
   const syncText = sync.phase === 'syncing' ? 'Syncing…' : sync.phase === 'offline' ? `Offline. ${sync.pending ? `${n(sync.pending, 'change')} will upload` : 'Changes will sync'} when you’re back online.`
     : sync.phase === 'expired' ? `Your sign-in expired.${sync.pending ? ` ${n(sync.pending, 'change')} waiting.` : ''} Sign in again to keep syncing.`
@@ -65,7 +67,7 @@ function SyncCard() {
           <Button small kind="plain" label="Sign out" onPress={out} />
         </View>
       </> : <>
-        <Row><Icon name="cloud" color={c.faint} /><View style={{ flex: 1 }}><Txt kind="headline">Sync with Google</Txt><Txt kind="small" muted>The same timetable, tasks and settings on your phone, tablet and laptop. Your Microsoft and Ebwise sign-ins stay on this device.</Txt>
+        <Row><Icon name="cloud" color={c.faint} /><View style={{ flex: 1 }}><Txt kind="headline">Sync with Google</Txt><Txt kind="small" muted>The same timetable, tasks and settings on your phone, tablet and laptop. Your Microsoft and {lmsName(s)} sign-ins stay on this device.</Txt>
           {sync.error ? <Txt kind="small" style={{ color: c.bad, marginTop: 4 }}>{`Sign-in didn’t finish: ${sync.error}`}</Txt> : null}</View></Row>
         <View style={{ padding: S(3), paddingTop: 0 }}><Button kind="primary" label={sync.phase === 'signing' ? 'Waiting for Google…' : 'Sign in with Google'} onPress={() => signIn()} disabled={sync.phase === 'signing'} /></View>
       </>}
@@ -138,8 +140,9 @@ function AppsCard() {
     { text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => { closeApp(a.id); setSettings({ customApps: s.customApps.filter((x) => x.id !== a.id) }); } }]);
   return (
     <View style={{ gap: S(2) }}>
+      <UniversityCard />
       <Card>
-        {BUILTIN_APPS.map((a, i) => (
+        {builtinApps(s).map((a, i) => (
           <View key={a.id}>{i ? <Divider inset={16} /> : null}
             <SetRow title={a.name} desc={a.id === 'calendar' ? 'Outlook’s calendar on its own' : undefined}>
               <Switch label={`Show ${a.name}`} value={s.apps.includes(a.id)} onChange={(on) => (on ? setSettings({ apps: [...s.apps, a.id] }) : hide(a))} />
@@ -373,7 +376,8 @@ const BLANK: AccountDraft = { label: '', email: '', password: '', apps: 'all', h
 function SignInCard() {
   const { c } = useTheme();
   const custom = useStore((x) => x.settings.customApps);
-  const apps = [...BUILTIN_APPS, ...custom.filter((a) => !a.external)];
+  const s = useStore((x) => x.settings);
+  const apps = [...builtinApps(s), ...custom.filter((a) => !a.external)];
   const [st, setSt] = useState<{ locked: boolean; accounts: PublicAccount[] } | null>(null);
   const [edit, setEdit] = useState<string | null>(null); // an account id, 'new', or null
   const [draft, setDraft] = useState<AccountDraft>(BLANK);
@@ -475,6 +479,76 @@ function SetRow({ title, desc, children, stack }: { title: string; desc?: string
   );
 }
 
+// Your university (v4 Phase 7): sets up its learning site and other apps. More universities appear once Kim approves
+// them; "Suggest my university" sends your setup (never your email or passwords) for him to check.
+function UniversityCard() {
+  const { c } = useTheme();
+  const s = useStore((x) => x.settings);
+  const signedIn = useStore((x) => x.sync.signedIn);
+  const [picking, setPicking] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const { all, loading, error } = usePresets();
+  const cur = all.find((p) => p.id === s.university) ?? P.presetFor(s.university, s.universityPreset);
+  const pick = (p: Preset) => { setPicking(false); if (p.id === cur.id) return; pickUniversity(p); toast({ icon: 'check', text: p.lms ? `Set up for ${p.short || p.name}. ${p.lms.name} is in your apps.` : `Set up for ${p.name}` }); };
+  return (
+    <>
+      <Card>
+        <SetRow title={presetLabel(cur)} desc={cur.lms ? `Adds ${cur.lms.name} to your apps and keeps the university’s own pages inside WakeUp.` : 'Outlook, Teams and your timetable, without a learning site. Add your university’s sites with Add an app.'}>
+          <Button small label="Change" onPress={() => setPicking(true)} />
+        </SetRow>
+        <Divider />
+        <SetRow title="Not on the list?" desc={signedIn ? 'Suggest yours. Kim checks each one before it’s added for everyone.' : 'Sign in with Google (Account and sync) to suggest yours.'}>
+          <Button small label="Suggest" onPress={() => setSuggesting(true)} disabled={!signedIn} />
+        </SetRow>
+      </Card>
+      <Sheet open={picking} onClose={() => setPicking(false)} title="Your university">
+        <UniversityList all={all} current={cur.id} onPick={pick} />
+        {loading ? <Txt kind="small" muted>Looking for more universities…</Txt> : error ? <Txt kind="small" style={{ color: c.bad }}>{error}</Txt> : null}
+      </Sheet>
+      <SuggestSheet open={suggesting} onClose={() => setSuggesting(false)} />
+    </>
+  );
+}
+export function UniversityList({ all, current, onPick }: { all: Preset[]; current: string; onPick: (p: Preset) => void }) {
+  const { c } = useTheme();
+  return (
+    <Card>{all.map((p, i) => (
+      <View key={p.id}>{i ? <Divider inset={16} /> : null}
+        <Row onPress={() => onPick(p)} accessibilityRole="radio" accessibilityState={{ checked: p.id === current }}>
+          <View style={{ flex: 1 }}><Txt>{presetLabel(p)}</Txt><Txt kind="small" muted>{p.lms ? p.lms.name : 'Microsoft 365 only'}</Txt></View>
+          {p.id === current ? <Icon name="check" color={c.accentText} /> : null}
+        </Row>
+      </View>))}
+    </Card>
+  );
+}
+function SuggestSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { c } = useTheme();
+  const s = useStore((x) => x.settings);
+  const [d, setD] = useState({ name: '', lmsName: '', lmsUrl: '', note: '' });
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const mine = s.customApps.filter((a) => !a.ai);
+  const send = async () => {
+    setBusy(true); setErr('');
+    try {
+      const url = d.lmsUrl.trim();
+      await submitPreset(P.submission({ ...d, lmsUrl: url && !/^[a-z]+:\/\//i.test(url) ? `https://${url}` : url, apps: mine.map((a) => ({ name: a.name, url: a.url })) }));
+      setD({ name: '', lmsName: '', lmsUrl: '', note: '' }); onClose();
+      toast({ icon: 'check', text: 'Thanks, your suggestion was sent' });
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Suggest my university" footer={<><Button kind="plain" label="Cancel" onPress={onClose} /><Button kind="primary" label={busy ? 'Sending…' : 'Send'} onPress={send} disabled={busy || d.name.trim().length < 3} /></>}>
+      <Field label="University" value={d.name} onChangeText={(name) => setD({ ...d, name })} placeholder="Universiti Sains Malaysia" maxLength={80} />
+      <Field label="Learning site name" value={d.lmsName} onChangeText={(lmsName) => setD({ ...d, lmsName })} placeholder="eLearn" maxLength={32} />
+      <Field label="Learning site address" value={d.lmsUrl} onChangeText={(lmsUrl) => setD({ ...d, lmsUrl })} placeholder="https://…" keyboardType="url" autoCapitalize="none" autoCorrect={false} />
+      <Field label="Anything to add (optional)" value={d.note} onChangeText={(note) => setD({ ...d, note })} placeholder="How you sign in, other sites students use…" maxLength={500} />
+      <Txt kind="small" muted>{`${mine.length ? `Your own apps go with it: ${mine.map((a) => a.name).join(', ')}. ` : ''}Your email and passwords are never sent.`}</Txt>
+      {err ? <Txt kind="small" style={{ color: c.bad }}>{err}</Txt> : null}
+    </Sheet>
+  );
+}
+
 function AddApp({ open, onClose, onAdd, existing }: { open: boolean; onClose: () => void; onAdd: (a: WebApp) => void; existing: WebApp[] }) {
   const [name, setName] = useState(''); const [url, setUrl] = useState(''); const [err, setErr] = useState('');
   const { c } = useTheme();
@@ -493,7 +567,7 @@ function AddApp({ open, onClose, onAdd, existing }: { open: boolean; onClose: ()
       </View>
       <Divider />
       <Txt kind="small" muted>Any website</Txt>
-      <Field label="Name" value={name} onChangeText={setName} placeholder="e.g. MMU Portal" maxLength={32} />
+      <Field label="Name" value={name} onChangeText={setName} placeholder="e.g. Student portal" maxLength={32} />
       <Field label="Address" value={url} onChangeText={(v) => { setUrl(v); setErr(''); }} placeholder="https://…" keyboardType="url" autoCapitalize="none" autoCorrect={false} />
       {err ? <Txt kind="small" style={{ color: c.bad }}>{err}</Txt> : null}
     </Sheet>

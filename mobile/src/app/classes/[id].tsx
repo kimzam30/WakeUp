@@ -10,6 +10,7 @@ import { haptic } from '../../lib/haptics';
 import { focus, weekStats } from '../../lib/focus';
 import { Planner, QuickAddCore, Schema } from '../../lib/shared';
 import { setPlanner, useStore } from '../../lib/store';
+import { lmsName } from '../../lib/presets';
 import { openInApp, openJoin } from '../../lib/open';
 import { DAYS, KIND, classLabel, countdown, fmtDate, fmtTime } from '../../lib/format';
 import { toggleTask } from '../../ui/actions';
@@ -34,6 +35,7 @@ export default function ClassPage() {
   const planner = useStore((s) => s.planner);
   const mode = useStore((s) => s.settings.classLabel);
   const weekStart = useStore((s) => s.settings.weekStart);
+  const lms = useStore((s) => lmsName(s.settings));
   const cls = planner.classes.find((k) => k.id === id);
   const [now] = useState(() => Date.now());
   const next = useMemo(() => (cls ? Planner.upcoming(planner, new Date(now), 28).find((o) => o.classId === cls.id) : undefined), [planner, cls, now]);
@@ -95,7 +97,7 @@ export default function ClassPage() {
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Action icon="video" label="Join" onPress={joinLink ? () => { openJoin(joinLink).catch(() => {}); } : null} />
-        <Action icon="book" label="Ebwise" onPress={cls.course ? () => openCourse(cls.course!) : () => router.push({ pathname: '/class', params: { id: cls.id } })} />
+        <Action icon="book" label={lms} onPress={cls.course ? () => openCourse(cls.course!) : () => router.push({ pathname: '/class', params: { id: cls.id } })} />
         <Action icon="target" label="Focus" onPress={() => { focus.start(null, cls.id); router.push('/focus'); }} />
         <Action icon="plus" label="Add task" onPress={() => input.current?.focus()} />
       </View>
@@ -156,9 +158,9 @@ export default function ClassPage() {
       </View>
 
       <View>
-        <Head title="Ebwise course" />
+        <Head title={`${lms} course`} />
         {cls.course
-          ? <Line first onPress={() => openCourse(cls.course!)}><Txt style={{ flex: 1, fontWeight: '500' }} numberOfLines={1}>{`${classLabel(cls, mode)} on Ebwise`}</Txt><Icon name="chevR" size={18} color={c.muted} /></Line>
+          ? <Line first onPress={() => openCourse(cls.course!)}><Txt style={{ flex: 1, fontWeight: '500' }} numberOfLines={1}>{`${classLabel(cls, mode)} on ${lms}`}</Txt><Icon name="chevR" size={18} color={c.muted} /></Line>
           : <Line first onPress={() => router.push({ pathname: '/class', params: { id: cls.id } })}><Txt muted style={{ flex: 1 }}>Paste its course link in Edit class</Txt><Icon name="chevR" size={18} color={c.muted} /></Line>}
       </View>
     </ScrollView>

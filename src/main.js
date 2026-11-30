@@ -70,21 +70,32 @@ const isHttp = (url) => /^https?:\/\//i.test(url || '');
 const INTERNAL_HOSTS = [
   'microsoftonline.com', 'microsoft.com', 'office.com', 'office.net', 'office365.com',
   'live.com', 'microsoftazuread-sso.com', 'sharepoint.com', 'skype.com', 'cloud.microsoft',
-  'mmu.edu.my',
 ];
+// your university's own sites (Settings → Apps → University; MMU unless you picked another), also inside WakeUp
+const Presets = require('./shared/presets.js');
+const CloudConfig = require('./shared/cloud-config.js');
+const uni = () => Presets.presetFor(state?.settings?.university, state?.settings?.universityPreset);
+const uniHosts = () => uni().hosts;
 // Sign-in pages: keep them in a small popup so the page that opened them can finish signing in.
 const AUTH_HOSTS = ['login.microsoftonline.com', 'login.microsoft.com', 'login.live.com', 'account.live.com', 'microsoftazuread-sso.com', 'accounts.google.com', 'appleid.apple.com'];
 const isAuth = (url) => hostIn(url, AUTH_HOSTS);
 const isTeamsLink = (url) => hostIn(url, ['teams.microsoft.com', 'teams.cloud.microsoft']) && /^\/l\//.test(safeUrl(url)?.pathname || '');
-// Ebwise (Moodle) course files: opening them in the pane would replace the course page.
-const isDocNav = (url) => hostIn(url, ['mmu.edu.my']) && /\/(pluginfile\.php|mod\/resource\/view\.php)/.test(safeUrl(url)?.pathname || '');
+// Course files on the learning site (Ebwise is Moodle, like most): opening them in the pane would replace the course page.
+const isDocNav = (url) => hostIn(url, uniHosts()) && /\/(pluginfile\.php|mod\/resource\/view\.php)/.test(safeUrl(url)?.pathname || '');
 
-// ---- services: built-ins from services.json plus the user's own apps (Settings → Apps)
-const BUILTIN = require('./services.json');
+// ---- services: your university's apps, the built-ins from services.json, and your own apps (Settings → Apps)
+const BASE_SERVICES = require('./services.json'); // Microsoft 365, Timetable and Tasks
+// The university's learning site always runs as 'ebwise' (its own name and address), its other apps as uni-1…uni-4
+function builtinFor(s) {
+  const p = Presets.presetFor(s?.university, s?.universityPreset);
+  const lms = p.lms ? [{ id: 'ebwise', name: p.lms.name, url: p.lms.url, partition: 'persist:ebwise', color: p.lms.color, media: false, hosts: p.hosts, ...(p.lms.signIn ? { signIn: p.lms.signIn } : {}) }] : [];
+  const more = p.apps.map((a, i) => ({ id: `uni-${i + 1}`, name: a.name, url: a.url, partition: 'persist:ebwise', color: a.color, media: false, hosts: p.hosts }));
+  return [...lms, ...more, ...BASE_SERVICES];
+}
+let BUILTIN = builtinFor(null);
 // saved sign-ins (Settings → Apps), filled only on the sign-in pages each account is set up for (src/signins.js)
 const signIns = createSignIns({ app, safeStorage, log: (...a) => log(...a),
-  onLocked: () => send('notice', { id: 'signins-locked', kind: 'error', title: 'Unlock your keyring to use saved sign-ins', detail: 'WakeUp couldn’t open your saved sign-ins. Unlock GNOME Keyring or KWallet, then reload this page.' }) });
-const BUILTIN_IDS = BUILTIN.map((s) => s.id);
+  onLocked: () => send('notice', { id: 'signins-locked', kind: 'error', title: 'Unlock your keyring to use saved sign-ins', detail: `WakeUp couldn’t open your saved sign-ins. ${process.platform === 'linux' ? 'Unlock GNOME Keyring or KWallet' : 'Sign in to your computer’s account again'}, then reload this page.` }) });
 // Ebwise forgets its own sign-in whenever the app closes (a session-only cookie), but your Microsoft 365 sign-in is kept.
 // When the app's pane lands on its login page, press its "Microsoft 365" button for you (at most once a minute, so a failed
 // sign-in can't loop). Documents from that app wait on the login page until the app is signed in, then reload.
@@ -131,11 +142,11 @@ const tabCap = () => (lowMem() ? 3 : MAX_TABS);
 const sleepAfter = () => (lowMem() ? Math.min(state.settings.sleepMinutes || 5, 5) : state.settings.sleepMinutes);
 const valid = (id) => typeof id === 'string' && Object.hasOwn(byId, id) && !byId[id].hidden;
 // Camera/mic/screen only for services flagged "media" in services.json (Teams).
-const MEDIA_HOSTS = [...new Set(BUILTIN.filter((s) => s.media && s.url).flatMap((s) => [new URL(s.url).hostname, ...(s.mediaHosts || [])]))];
+const MEDIA_HOSTS = [...new Set(BASE_SERVICES.filter((s) => s.media && s.url).flatMap((s) => [new URL(s.url).hostname, ...(s.mediaHosts || [])]))];
 const isMediaHost = (url) => hostIn(url, MEDIA_HOSTS);
 // apps you added and allowed the microphone (voice chat in an AI app): audio only, never the camera or your screen
 const isMicHost = (url) => { try { const h = new URL(url).hostname; return (state?.settings?.customApps || []).some((c) => c.mic && new URL(c.url).hostname === h); } catch { return false; } };
-const isInternal = (url, svc) => url.startsWith('about:') || hostIn(url, INTERNAL_HOSTS) || (!!svc?.hosts && hostIn(url, svc.hosts));
+const isInternal = (url, svc) => url.startsWith('about:') || hostIn(url, INTERNAL_HOSTS) || hostIn(url, uniHosts()) || (!!svc?.hosts && hostIn(url, svc.hosts));
 
 // Sites an app signs in through or links to for its own account pages: they open in a WakeUp window with the
 // app's sign-in instead of your browser, so signing in finishes inside WakeUp. Cloudflare's check runs on many.
@@ -150,6 +161,7 @@ function customHosts(url) {
 }
 
 function rebuildServices(s) {
+  BUILTIN = builtinFor(s);
   const custom = s.customApps.map((c) => ({
     id: c.id, name: c.name, url: c.url, color: c.color, icon: c.icon || null, custom: true, own: c.own, external: c.external === true,
     partition: c.own ? `persist:${c.id}` : 'persist:m365',
@@ -183,6 +195,7 @@ const settingsDefaults = () => ({
   nickname: '', reminders: 10, weekStart: 1, classLabel: 'code', taskReminder: '08:00',
   screenshotDir: '', screenshotCopy: true,
   customApps: [], autoUpdate: true, accent: 'blue', today: Look.todayDefault(),
+  university: Presets.DEFAULT_ID, universityPreset: null,
 });
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 const bool = (v, d) => (typeof v === 'boolean' ? v : d);
@@ -208,7 +221,8 @@ function cleanSettings(raw, legacy = {}) {
   const d = settingsDefaults();
   const r = isObj(raw) ? raw : {};
   const customApps = cleanCustomApps(r.customApps);
-  const ids = [...BUILTIN_IDS, ...customApps.map((c) => c.id)];
+  const choice = Presets.cleanChoice(r.university ?? d.university, r.universityPreset);
+  const ids = [...builtinFor(choice).map((s) => s.id), ...customApps.map((c) => c.id)];
   const idList = (v) => [...new Set((Array.isArray(v) ? v : []).filter((id) => ids.includes(id)))];
   const idMap = (v) => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([k, b]) => ids.includes(k) && typeof b === 'boolean'));
   const dir = text(r.downloadDir, 1000);
@@ -245,6 +259,7 @@ function cleanSettings(raw, legacy = {}) {
     autoUpdate: bool(r.autoUpdate, d.autoUpdate),
     accent: oneOf(r.accent, Look.ACCENT_IDS, d.accent),
     today: Look.cleanToday(r.today),
+    ...choice,
   };
 }
 
@@ -425,7 +440,7 @@ const saveState = () => { clearTimeout(saveTimer); saveTimer = setTimeout(writeS
 const DESKTOP_FILE = path.join(app.getPath('home'), '.local', 'share', 'applications', 'wakeup.desktop');
 const EXEC = () => process.env.APPIMAGE || process.execPath;
 function writeDesktopEntry() {
-  if (!OWNS_SYSTEM) return; // `npm start` or a test profile must not point the launcher at another copy
+  if (!OWNS_SYSTEM || process.platform !== 'linux') return; // the Windows installer makes its own Start menu entry // `npm start` or a test profile must not point the launcher at another copy
   const apps = shownServices();
   const exec = `"${EXEC().replace(/(["`$\\])/g, '\\$1')}"`;
   const body = `[Desktop Entry]
@@ -1336,10 +1351,11 @@ function updateBadge() {
 
 const AUTOSTART = path.join(app.getPath('home'), '.config', 'autostart', 'wakeup.desktop');
 const LEGACY_AUTOSTART = path.join(path.dirname(AUTOSTART), 'workhub.desktop');
-const autostartOn = () => fs.existsSync(AUTOSTART);
+const autostartOn = () => (process.platform === 'linux' ? fs.existsSync(AUTOSTART) : app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin);
 const autostartBody = () => `[Desktop Entry]\nType=Application\nName=${APP}\nExec="${EXEC()}" --hidden\nIcon=wakeup\nX-GNOME-Autostart-enabled=true\n`;
 function setAutostart(on) {
   if (!OWNS_SYSTEM) { log('autostart change skipped (not the installed app)'); return; }
+  if (process.platform !== 'linux') { app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] }); return; }
   try {
     if (on) {
       fs.mkdirSync(path.dirname(AUTOSTART), { recursive: true });
@@ -1446,7 +1462,7 @@ function fitOnScreen(b) {
 const settingsPayload = () => ({
   settings: state.settings, services: SERVICES, autostart: autostartOn(), version: app.getVersion(),
   defaultDownloadDir: app.getPath('downloads'), defaultShotDir: path.join(app.getPath('pictures'), 'Screenshots'),
-  memoryGB: Math.round(require('node:os').totalmem() / 1024 ** 3),
+  memoryGB: Math.round(require('node:os').totalmem() / 1024 ** 3), platform: process.platform,
   layout: { mode: state.mode, tile: state.tile, free: state.free, alive: state.alive, popped: state.popped, focused: state.focused, zoomed: state.zoomed, splits: state.splits },
 });
 function applySettings(patch, { fromCloud = false } = {}) {
@@ -1459,9 +1475,10 @@ function applySettings(patch, { fromCloud = false } = {}) {
   // apps that were hidden or removed leave the layout and free their memory
   Object.assign(state, cleanLayout(state));
   for (const id of [...panes.keys()]) if (!valid(id)) closePane(id);
-  // an edited custom app (new address or sign-in) reloads with it
-  for (const c of next.customApps) {
-    const old = prev.customApps.find((x) => x.id === c.id); const p = panes.get(c.id);
+  // an edited custom app (new address or sign-in) reloads with it; so do the university's apps after a new university
+  const uniChanged = next.university !== prev.university;
+  for (const c of [...next.customApps, ...(uniChanged ? BUILTIN.filter((x) => x.id === 'ebwise' || x.id.startsWith('uni-')).map((x) => ({ ...x, own: true, changed: true })) : [])]) {
+    const old = c.changed ? { url: '', own: true } : prev.customApps.find((x) => x.id === c.id); const p = panes.get(c.id);
     if (!old || !p || (old.url === c.url && old.own === c.own)) continue;
     p.url = null; destroyView(p); setStatus(c.id, 'sleeping');
     if (p.popWin) { const v = wake(c.id); v.setBorderRadius?.(0); p.popWin.contentView.addChildView(v); fitPop(c.id); } else applyBounds();
@@ -1631,6 +1648,20 @@ ipcMain.handle('signins', (e, action, data) => {
   if (action === 'save') return signIns.save(data);
   if (action === 'forget') return signIns.forget(data);
   return signIns.list();
+});
+
+// ---- university presets (Settings → Apps → University): MMU built in, more from the cloud once Kim approves them
+let presetCache = { at: 0, list: [] };
+ipcMain.handle('presets', async (e, action, data) => {
+  fromShell(e);
+  if (action === 'submit') {
+    try { await sync.submitPreset(Presets.submission(data)); return { ok: true }; } catch (err) { return { error: err.message }; }
+  }
+  let error = null;
+  if (Date.now() - presetCache.at > 3600e3 || action === 'refresh') {
+    try { presetCache = { at: Date.now(), list: await Presets.fetchPresets((u, o) => net.fetch(u, o), CloudConfig) }; } catch (err) { log('presets fetch failed', err.message); error = 'Couldn’t load more universities. Check your connection.'; }
+  }
+  return { builtIn: Presets.BUILT_IN, list: presetCache.list, error, signedIn: !!sync?.status().signedIn };
 });
 
 // ---- cloud sync (Settings → General → Sync): Google sign-in, then timetable, tasks and settings on every device
@@ -1940,7 +1971,7 @@ app.whenReady().then(() => {
   createWindow();
   setImmediate(() => {
     if (!OWNS_SYSTEM) { /* login items belong to the installed app */ } else if (fs.existsSync(LEGACY_AUTOSTART)) { fs.rmSync(LEGACY_AUTOSTART, { force: true }); setAutostart(true); } // carry "start at login" over the rename
-    else if (autostartOn() && fs.readFileSync(AUTOSTART, 'utf8') !== autostartBody()) setAutostart(true); // app moved: fix the path
+    else if (process.platform === 'linux' && autostartOn() && fs.readFileSync(AUTOSTART, 'utf8') !== autostartBody()) setAutostart(true); // app moved: fix the path
     buildTray();
     writeDesktopEntry();
     scheduleReminder();

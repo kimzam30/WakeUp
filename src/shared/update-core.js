@@ -2,8 +2,8 @@
 // Update checks shared by the desktop app (main process) and the Android app. No dependencies.
 //
 // A release is published on GitHub when the version in package.json changes on `main` (see
-// .github/workflows/release.yml). Each release carries the desktop build (a tarball of the unpacked app and an
-// AppImage), the Android APK, and SHA256SUMS listing a checksum for every file. An app only installs a file whose
+// .github/workflows/release.yml). Each release carries the desktop builds (a tarball of the unpacked app, an
+// AppImage, .deb and .rpm packages and a Windows installer), the Android APK, and SHA256SUMS listing a checksum for every file. An app only installs a file whose
 // checksum matches, and only from this repository's own release downloads.
 // SHA256SUMS.sig is an Ed25519 signature of SHA256SUMS, made in CI with a key only the release job has. The
 // desktop app refuses an update without a valid one, so a tampered release (or a stolen GitHub login) can't push
@@ -41,8 +41,12 @@
     return out;
   }
 
-  // The files of a GitHub release this app cares about. `kind`: 'tarball' (installed desktop app), 'appimage', 'apk'.
-  const PATTERNS = { tarball: /^WakeUp-.+-linux-x64\.tar\.gz$/, appimage: /^WakeUp-.+\.AppImage$/, apk: /^WakeUp-.+\.apk$/ };
+  // The files of a GitHub release this app cares about. `kind`: 'tarball' (installed desktop app), 'appimage', 'apk',
+  // 'deb' and 'rpm' (Linux packages: updated with the package manager), 'nsis' (the Windows installer).
+  const PATTERNS = {
+    tarball: /^WakeUp-.+-linux-x64\.tar\.gz$/, appimage: /^WakeUp-.+\.AppImage$/, apk: /^WakeUp-.+\.apk$/,
+    deb: /^WakeUp-.+-amd64\.deb$/, rpm: /^WakeUp-.+-x86_64\.rpm$/, nsis: /^WakeUp-Setup-.+\.exe$/,
+  };
   const fromRepo = (url) => typeof url === 'string' && url.startsWith(DOWNLOAD_PREFIX);
   function pick(release, kind) {
     if (!release || release.draft || release.prerelease) return null;

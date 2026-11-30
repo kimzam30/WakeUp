@@ -1,6 +1,6 @@
 # WakeUp privacy policy
 
-Last updated: 19 November 2026
+Last updated: 30 November 2026
 
 WakeUp is a personal class app made by nhako. It has no ads, no analytics and no tracking. This page says what leaves your device and why.
 
@@ -15,23 +15,25 @@ You sign in with Google through Supabase, which hosts WakeUp’s database. Supab
 To keep your devices in step, WakeUp stores this in that database:
 
 - **Timetable and tasks:** your classes, class changes (replacements, cancellations), tasks and semester dates, with any notes you wrote on them.
-- **Settings:** theme, accent colour, week start, nickname, reminder choices, the class label, the Today layout and the apps you added (their name, address, colour and logo).
+- **Settings:** theme, accent colour, week start, nickname, reminder choices, the class label, the Today layout, your university and the apps you added (their name, address, colour and logo).
+- **University suggestions:** only if you press Suggest my university: the university and learning site you typed, your note, and the names and addresses of the apps you added. Only you and the owner can read them; the owner uses them to add your university for everyone.
 - **A random device id:** so a device can tell its own changes from another’s. It is not your device’s name or any hardware id.
 
-Only you can read or change these rows: the database refuses every other account. WakeUp never stores your passwords for MMU, Microsoft or any other site.
+Only you can read or change these rows: the database refuses every other account. WakeUp never stores your passwords for your university, Microsoft or any other site.
 
 ## What else WakeUp contacts
 
 - **GitHub:** to check for and download updates. GitHub sees your IP address, as with any download.
+- **WakeUp’s database:** to list the universities you can pick, also without signing in. It sees your IP address and nothing else.
 - **The sites of apps you add:** once, to fetch their own logo.
 - **Google:** to show your profile picture.
-- **The apps you open:** Ebwise, Outlook, Teams, AI assistants and the rest are those websites themselves, under their own privacy policies. Their sign-ins stay on your device.
+- **The apps you open:** Your university’s learning site, Outlook, Teams, AI assistants and the rest are those websites themselves, under their own privacy policies. Their sign-ins stay on your device.
 
 ## Your choices
 
 - **Sign out:** stops syncing on that device.
 - **Sign out everywhere:** ends the sign-in on every device at once.
-- **Delete my cloud data:** removes your timetable, tasks and settings from the database and signs out every device. Each device keeps its own copy.
+- **Delete my cloud data:** removes your timetable, tasks and settings from the database and signs out every device. Each device keeps its own copy. University suggestions you sent stay until the owner has looked at them; ask to have them removed sooner.
 - **Delete your account:** to also remove the sign-in account itself, ask nhako on GitHub.
 
 ## Changes

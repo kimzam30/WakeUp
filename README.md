@@ -75,7 +75,11 @@ WakeUp is a lightweight desktop and Android app that keeps the web apps you use 
 
 ## Install
 
-**You need:** Linux (tested on Ubuntu with GNOME on Wayland), [Node.js](https://nodejs.org) 20 or newer, and Python 3 (for building the icons).
+**Ready-made:** each [release](https://github.com/kimzam30/WakeUp/releases) has an AppImage, a `.deb` (Ubuntu, Debian, Zorin), an `.rpm` (Fedora, openSUSE), the Linux tarball, the Windows installer (`WakeUp-Setup-<version>.exe`) and the Android APK. The Windows installer isn't code-signed yet, so SmartScreen asks first: **More info → Run anyway**.
+
+**Your university:** WakeUp starts set up for MMU (Ebwise). Pick another in Settings → Apps → Your university, or on your phone's first run. If yours isn't listed, **Suggest my university** sends your setup (never your email or passwords) to be checked and added.
+
+**From source, you need:** Linux (tested on Ubuntu with GNOME on Wayland), [Node.js](https://nodejs.org) 20 or newer, and Python 3 (for building the icons).
 
 ```bash
 git clone https://github.com/kimzam30/WakeUp.git
@@ -99,7 +103,7 @@ Your sign-ins, timetable and tasks are kept.
 
 WakeUp checks GitHub for a new version when it starts and every few hours. When one is out, a notice appears at the bottom of the sidebar: click **Update now**, then **Restart now**. Settings → Updates has the same buttons and an **auto-check** switch. Every download is checked against the release's checksums, which must carry WakeUp's release signature, before anything is replaced, and the old version is kept aside until the next start, so a failed update changes nothing.
 
-One-click updates work for WakeUp installed with `scripts/install.sh` or run as an AppImage. When running from source, pull the latest code and run `npm run dist && bash scripts/install.sh` again.
+One-click updates work for WakeUp installed with `scripts/install.sh`, run as an AppImage, or installed with the Windows installer (it downloads and checks the new installer, then runs it when you restart). A `.deb` or `.rpm` install tells you when a new version is out; install the new package to update. When running from source, pull the latest code and run `npm run dist && bash scripts/install.sh` again.
 
 ### Android
 

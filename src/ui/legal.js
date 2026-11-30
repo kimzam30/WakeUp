@@ -8,7 +8,7 @@
 }(typeof self !== 'undefined' ? self : this, () => {
   const OWNER = 'nhako';
   const REPO = 'https://github.com/kimzam30/WakeUp';
-  const UPDATED = '19 November 2026';
+  const UPDATED = '30 November 2026';
   const CONTACT = `${REPO}/issues`;
   const NOTICES = `${REPO}/blob/main/THIRD_PARTY_NOTICES.md`;
   const LICENSE = `${REPO}/blob/main/LICENSE`;
@@ -24,18 +24,20 @@
         'To keep your devices in step, WakeUp stores this in that database:'],
       list: [
         ['Timetable and tasks', 'your classes, class changes (replacements, cancellations), tasks and semester dates, with any notes you wrote on them.'],
-        ['Settings', 'theme, accent colour, week start, nickname, reminder choices, the class label, the Today layout and the apps you added (their name, address, colour and logo).'],
+        ['Settings', 'theme, accent colour, week start, nickname, reminder choices, the class label, the Today layout, your university and the apps you added (their name, address, colour and logo).'],
+        ['University suggestions', 'only if you press Suggest my university: the university and learning site you typed, your note, and the names and addresses of the apps you added. Only you and the owner can read them; the owner uses them to add your university for everyone.'],
         ['A random device id', 'so a device can tell its own changes from another’s. It is not your device’s name or any hardware id.'],
       ],
     },
-    { h: '', p: ['Only you can read or change these rows: the database refuses every other account. WakeUp never stores your passwords for MMU, Microsoft or any other site.'] },
+    { h: '', p: ['Only you can read or change these rows: the database refuses every other account. WakeUp never stores your passwords for your university, Microsoft or any other site.'] },
     {
       h: 'What else WakeUp contacts',
       list: [
         ['GitHub', 'to check for and download updates. GitHub sees your IP address, as with any download.'],
+        ['WakeUp’s database', 'to list the universities you can pick, also without signing in. It sees your IP address and nothing else.'],
         ['The sites of apps you add', 'once, to fetch their own logo.'],
         ['Google', 'to show your profile picture.'],
-        ['The apps you open', 'Ebwise, Outlook, Teams, AI assistants and the rest are those websites themselves, under their own privacy policies. Their sign-ins stay on your device.'],
+        ['The apps you open', 'Your university’s learning site, Outlook, Teams, AI assistants and the rest are those websites themselves, under their own privacy policies. Their sign-ins stay on your device.'],
       ],
     },
     {
@@ -43,7 +45,7 @@
       list: [
         ['Sign out', 'stops syncing on that device.'],
         ['Sign out everywhere', 'ends the sign-in on every device at once.'],
-        ['Delete my cloud data', 'removes your timetable, tasks and settings from the database and signs out every device. Each device keeps its own copy.'],
+        ['Delete my cloud data', 'removes your timetable, tasks and settings from the database and signs out every device. Each device keeps its own copy. University suggestions you sent stay until the owner has looked at them; ask to have them removed sooner.'],
         ['Delete your account', `to also remove the sign-in account itself, ask ${OWNER} on GitHub.`],
       ],
     },

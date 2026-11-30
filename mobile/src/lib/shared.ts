@@ -87,7 +87,3 @@ export const Legal: {
   PRIVACY: { h: string; p?: string[]; list?: [string, string][] }[];
 } = require('../../../src/ui/legal.js');
 
-// the built-in apps' sign-in rules (the desktop's src/services.json): which page is the login page, what to click
-export const SignIn: Record<string, { page: string; click: string; docs?: string }> = Object.fromEntries(
-  (require('../../../src/services.json') as { id: string; signIn?: { page: string; click: string; docs?: string } }[])
-    .filter((x) => x.signIn).map((x) => [x.id, x.signIn!]));

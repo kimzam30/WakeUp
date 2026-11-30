@@ -193,3 +193,5 @@ function quickParse(text) {
 function quickHint(p) {
   return p.found.map((f) => (f.kind === 'due' ? (p.due ? Planner.parse(p.due).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '') : f.kind === 'venue' ? `@${f.label}` : f.label)).filter(Boolean).join(' · ');
 }
+// the university's learning site (Ebwise at MMU), by the name your university preset gives it
+const lmsName = () => (typeof APPS !== 'undefined' && APPS.find((s) => s.id === 'ebwise')?.name) || 'your learning site';

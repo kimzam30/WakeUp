@@ -14,7 +14,7 @@ test('PRIVACY.md matches what the apps show', () => {
 test('the policy names every synced setting it stores', () => {
   const text = JSON.stringify(Legal.PRIVACY).toLowerCase();
   const words = { theme: 'theme', weekStart: 'week start', nickname: 'nickname', reminders: 'reminder', classLabel: 'class label',
-    customApps: 'apps you added', taskReminder: 'reminder', accent: 'accent', today: 'today layout' };
+    customApps: 'apps you added', taskReminder: 'reminder', accent: 'accent', today: 'today layout', university: 'your university', universityPreset: 'your university' };
   const { SYNCED_SETTINGS } = require('../src/shared/sync-core.js');
   for (const k of SYNCED_SETTINGS) assert.ok(words[k] && text.includes(words[k]), `privacy policy doesn't mention the synced setting "${k}"`);
 });

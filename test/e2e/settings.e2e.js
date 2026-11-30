@@ -171,3 +171,30 @@ test('settings: Privacy & Legal shows the policy and the legal links, and the cl
     for (const a of ['legal-licence', 'legal-notices', 'legal-contact']) assert.ok(await w.page.isVisible(`#settings [data-act="${a}"]`));
   } finally { await w.close(); }
 });
+
+test('settings: picking another university swaps the learning site, survives a restart, and back again', async () => {
+  const w = await launch();
+  const profile = w.profile;
+  try {
+    assert.ok(await w.page.isVisible('#sidebar button[aria-label="Ebwise"]'), 'MMU by default: Ebwise is in the sidebar');
+    await openSection(w.page, 'apps');
+    const pick = w.page.locator('#settings select[data-k="university"]');
+    await pick.waitFor();
+    await pick.selectOption('other');
+    await w.page.waitForFunction(() => !document.querySelector('#sidebar button[aria-label="Ebwise"]'));
+    assert.equal((await settings(w.page)).university, 'other');
+    assert.ok(await w.page.isVisible('#settings [data-act="suggest-open"]'), 'Suggest my university is offered');
+    assert.deepEqual(w.errors, []);
+  } finally { await w.close(); }
+  const w2 = await launch({ profile });
+  try {
+    assert.equal((await settings(w2.page)).university, 'other', 'kept after a restart');
+    assert.equal(await w2.page.locator('#sidebar button[aria-label="Ebwise"]').count(), 0);
+    await openSection(w2.page, 'apps');
+    await w2.page.locator('#settings select[data-k="university"]').selectOption('mmu');
+    await w2.page.waitForSelector('#sidebar button[aria-label="Ebwise"]');
+    // a tampered cloud preset (address outside its own sites) is refused, and MMU stays
+    const s = await w2.page.evaluate(() => hub.setSettings({ university: 'evil', universityPreset: { id: 'evil', name: 'Evil', hosts: ['evil.edu'], lms: { name: 'X', url: 'https://phish.example.com/' } } }).then((p) => p.services.find((x) => x.id === 'ebwise')));
+    assert.equal(s?.url, undefined, 'no learning site from an address outside the preset');
+  } finally { await w2.close(); }
+});

@@ -5,6 +5,7 @@ import { useRef, useSyncExternalStore } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import Storage from 'expo-sqlite/kv-store';
 import { Look, Schema } from './shared';
+import { P, presetOf, uniApps, type Preset } from './presets';
 import type { Planner, Settings, WebApp } from './types';
 
 export type SyncStatus = {
@@ -12,15 +13,17 @@ export type SyncStatus = {
   error: string | null; lastSync: string | null; pending: number; rejected: number; refused?: string[];
 };
 
-export const BUILTIN_APPS: WebApp[] = [
-  { id: 'ebwise', name: 'Ebwise', url: 'https://ebwise.mmu.edu.my/my/courses.php', color: '#e8590c' },
+// Microsoft 365. Your university's apps (Ebwise at MMU) come first, from the preset you picked (presets.ts).
+const M365_APPS: WebApp[] = [
   { id: 'mail', name: 'Outlook', url: 'https://outlook.office.com/mail/', color: '#0f6cbd' },
   { id: 'calendar', name: 'Calendar', url: 'https://outlook.office.com/calendar/', color: '#2b88d8' },
   { id: 'teams', name: 'Teams', url: 'https://teams.microsoft.com/v2/', color: '#5b5fc7' },
 ];
+export const builtinApps = (s: Settings): WebApp[] => [...uniApps(presetOf(s)), ...M365_APPS];
 
 const defaultSettings = (): Settings => ({
   theme: 'system', weekStart: 1, nickname: '', reminders: 10, classLabel: 'code', notify: {}, customApps: [], apps: ['ebwise', 'mail', 'teams'], taskReminder: '08:00', haptics: 'subtle', accent: 'blue', today: Look.todayDefault(),
+  university: P.DEFAULT_ID, universityPreset: null,
 });
 
 export type State = {
@@ -105,6 +108,7 @@ function clean(patch: Partial<Settings>): Partial<Settings> {
   const p = { ...patch };
   if ('accent' in p) p.accent = Look.ACCENT_IDS.includes(p.accent ?? '') ? p.accent : 'blue';
   if ('today' in p) p.today = Look.cleanToday(p.today);
+  if ('university' in p || 'universityPreset' in p) Object.assign(p, P.cleanChoice(p.university ?? state.settings.university, 'universityPreset' in p ? p.universityPreset : state.settings.universityPreset));
   if (Array.isArray(p.customApps)) p.customApps = p.customApps.map((a) => (a.icon && !Look.isIcon(a.icon) ? { ...a, icon: null } : a));
   return p;
 }
@@ -213,7 +217,15 @@ export function setTabUrl(id: string, url: string) {
 export const withTabs = (apps: WebApp[], tabs: Record<string, Tab[]>): WebApp[] =>
   [...apps, ...apps.flatMap((a) => (tabs[a.id] ?? []).map((t) => ({ ...a, id: t.id, url: t.url, tabOf: a.id })))];
 
-export const allApps = (s: Settings): WebApp[] => [...BUILTIN_APPS.filter((a) => s.apps.includes(a.id)), ...s.customApps];
+// Pick a university: its apps replace the old one's in your app list (Microsoft 365 apps and your own stay)
+export function pickUniversity(p: Preset) {
+  const s = state.settings;
+  const keep = s.apps.filter((id) => id !== 'ebwise' && !id.startsWith('uni-'));
+  for (const id of s.apps) if (!keep.includes(id)) closeApp(id);
+  setSettings({ university: p.id, universityPreset: P.BUILT_IN.some((b) => b.id === p.id) ? null : p, apps: [...uniApps(p).map((a) => a.id), ...keep] });
+}
+
+export const allApps = (s: Settings): WebApp[] => [...builtinApps(s).filter((a) => s.apps.includes(a.id)), ...s.customApps];
 
 // small persisted values the sync module keeps (outbox, last pull time…)
 export const kv = { get: <T,>(k: string, d: T) => readArr(k, d), set: write };
