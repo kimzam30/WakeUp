@@ -33,7 +33,7 @@ function renderToday() {
   } else {
     const c = nxt.cls; const isNow = nxt === cur;
     const when = isNow ? `Now · until ${fmtTime(nxt.end)}` : nxt.date === today ? `Next · ${untilText(nxt.startsAt - now)}` : `Next · ${fmtDate(nxt.date, true)}`;
-    const ctasks = PL.tasks.filter((t) => t.classId === c.id && !t.done).length;
+    const ctasks = PL.tasks.filter((t) => t.classId === c.id && !t.done && !t.event).length;
     const chip = { 'moved-in': ['Moved here', 'warn'], replacement: ['Replacement', 'good'], online: ['Online today', 'info'] }[nxt.status];
     const then = up.find((o) => o !== nxt && o.startsAt > nxt.startsAt);
     const pct = isNow ? Math.round(Math.min(1, Math.max(0, (now.getTime() - nxt.startsAt) / Math.max(1, Planner.at(nxt.date, nxt.end) - nxt.startsAt))) * 100) : 0;
@@ -47,13 +47,13 @@ function renderToday() {
       ${then ? `<div class="muted then">Then ${esc(classLabel(then.cls))} at ${fmtTime(then.start)}${then.date === nxt.date ? '' : `, ${then.date === Planner.addDays(today, 1) ? 'tomorrow' : esc(fmtDate(then.date))}`}</div>` : ''}</div>`;
   }
 
-  // exams in the next 60 days: outlined cards with the days left (amber from 3 days)
-  const exams = PL.tasks.filter((t) => t.exam && !t.done && t.due && t.due >= today && t.due <= Planner.addDays(today, 60))
+  // exams in the next 60 days and events in the next 7: outlined cards with the days left (amber from 3 days)
+  const exams = PL.tasks.filter((t) => (t.exam || t.event) && !t.done && t.due && t.due >= today && t.due <= Planner.addDays(today, t.exam ? 60 : 7))
     .sort((a, b) => (a.due + (a.at || '')).localeCompare(b.due + (b.at || ''))).slice(0, 6);
   if (exams.length) {
     next += `<div class="exams">${exams.map((t) => {
       const days = Math.round((Planner.parse(t.due) - Planner.parse(today)) / 864e5); const k = PL.classes.find((x) => x.id === t.classId);
-      return `<button class="exam-card${days <= 3 ? ' soon' : ''}" data-act="app" data-id="tasks"><span class="ec-n">${days === 0 ? 'Today' : days}${days ? `<small>${days === 1 ? 'day' : 'days'}</small>` : ''}</span><b>${esc(t.text)}</b><small>${esc([fmtDate(t.due), t.at ? fmtTime(t.at) : '', t.venue].filter(Boolean).join(' · '))}</small>${k ? `<span class="cls-chip" data-c="${esc(k.color)}"><i></i>${esc(classLabel(k))}</span>` : ''}</button>`;
+      return `<button class="exam-card${days <= 3 && t.exam ? ' soon' : ''}${t.event ? ' event' : ''}" data-act="app" data-id="${t.event ? 'timetable' : 'tasks'}"><span class="ec-n">${days === 0 ? 'Today' : days}${days ? `<small>${days === 1 ? 'day' : 'days'}</small>` : ''}</span><b>${esc(t.text)}</b><small>${esc([fmtDate(t.due), t.at ? fmtTime(t.at) : '', t.venue].filter(Boolean).join(' · '))}</small>${k ? `<span class="cls-chip" data-c="${esc(k.color)}"><i></i>${esc(classLabel(k))}</span>` : ''}</button>`;
     }).join('')}</div>`;
   }
 
@@ -69,8 +69,8 @@ function renderToday() {
     }).join('')}</ul>` : `<p class="muted rows-empty">${Planner.inBreak(today, PL.semester) ? 'It’s a break. No classes today.' : 'No classes today.'}</p>`}</div>` : '';
 
   // tasks
-  const tasks = PL.tasks.filter((t) => !t.exam && ['overdue', 'today'].includes(Planner.bucket(t, today)));
-  const soon = PL.tasks.filter((t) => !t.exam && Planner.bucket(t, today) === 'upcoming').sort((a, b) => a.due.localeCompare(b.due)).slice(0, Math.max(0, 4 - tasks.length));
+  const tasks = PL.tasks.filter((t) => Planner.isTodo(t) && ['overdue', 'today'].includes(Planner.bucket(t, today)));
+  const soon = PL.tasks.filter((t) => Planner.isTodo(t) && Planner.bucket(t, today) === 'upcoming').sort((a, b) => a.due.localeCompare(b.due)).slice(0, Math.max(0, 4 - tasks.length));
   const taskLi = (t) => { const c = PL.classes.find((k) => k.id === t.classId);
     return `<li class="task mini" data-id="${esc(t.id)}"><button class="check" data-act="task" aria-pressed="false" aria-label="Mark done">${btnSvg('check')}</button><span class="t-text">${esc(t.text)}</span>${c ? `<span class="cls-chip" data-c="${esc(c.color)}"><i></i>${esc(classLabel(c))}</span>` : ''}${t.due && t.due < today ? '<span class="chip bad">Late</span>' : t.due && t.due > today ? `<span class="chip">${esc(fmtDate(t.due))}</span>` : ''}</li>`; };
   const tasksCol = `<div>${head(tasks.length || !soon.length ? 'Due today' : 'Coming up', '<button class="link" data-act="app" data-id="tasks">All tasks</button>')}

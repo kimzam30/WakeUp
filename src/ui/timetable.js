@@ -1,7 +1,8 @@
 'use strict';
-/* global hub, PL, WEEK_START, Planner, savePlanner, esc, h, $, $$, paint, newId, fmtDate, fmtTime, classLabel, classSub, classFull, classIcon, classSvg, emptyArt, KIND, DAYS, DAYS_LONG, MONTHS, btnSvg, Focus */
+/* global openPopover, closePopover, hub, PL, WEEK_START, Planner, savePlanner, esc, h, $, $$, paint, newId, fmtDate, fmtTime, classLabel, classSub, classFull, classIcon, classSvg, emptyArt, KIND, DAYS, DAYS_LONG, MONTHS, btnSvg, Focus */
 /* eslint-disable no-unused-vars */
-// Timetable: the semester's weekly classes, with one-off changes (cancelled, online, moved, replacement).
+// Timetable: the semester's weekly classes, with one-off changes (cancelled, online, moved, replacement), notes on a
+// class meeting (quiz, test…), exams and events. Week, List and Month views; "Add" offers each kind in plain words.
 
 const CLASS_ICONS = Planner.ICON_KEYS;
 const CLASS_COLORS = Planner.CLASS_COLORS;
@@ -24,15 +25,21 @@ function TimetableView(root) {
     <header class="lv-head">
       <div class="lv-title"><h2>Timetable</h2><span class="lv-sub"></span></div>
       <div class="tt-tools">
-        <div class="tt-nav"><button class="hbtn" data-act="prev" aria-label="Previous week" title="Previous week">${btnSvg('chevL')}</button><button class="btn small" data-act="this">This week</button><button class="hbtn" data-act="next" aria-label="Next week" title="Next week">${btnSvg('chevR')}</button></div>
-        <div class="seg" role="radiogroup" aria-label="View"><button role="radio" data-view="week">Week</button><button role="radio" data-view="list">List</button></div>
+        <div class="tt-nav"><button class="hbtn" data-act="prev" aria-label="Previous week" title="Previous week">${btnSvg('chevL')}</button><button class="btn small" data-act="this" title="Go back to today">Today</button><button class="hbtn" data-act="next" aria-label="Next week" title="Next week">${btnSvg('chevR')}</button></div>
+        <div class="seg" role="radiogroup" aria-label="View"><button role="radio" data-view="week">Week</button><button role="radio" data-view="list">List</button><button role="radio" data-view="month">Month</button></div>
         <button class="btn small ghost" data-act="semester" title="Semester dates and breaks">Semester</button>
-        <button class="btn small primary" data-act="add-class">${btnSvg('plus')}Add class</button>
+        <button class="btn small primary" data-act="add" aria-haspopup="menu">${btnSvg('plus')}Add</button>
       </div>
     </header>
+    <div class="tt-away" hidden></div>
     <div class="tt-body"></div>
     <div class="tt-sheet" hidden></div>`;
-  const body = $('.tt-body', root); const sheet = $('.tt-sheet', root);
+  const body = $('.tt-body', root); const sheet = $('.tt-sheet', root); const away = $('.tt-away', root);
+  const thisWeek = () => Planner.startOfWeek(Planner.today(), WEEK_START);
+  const monthOf = (d) => `${d.slice(0, 7)}-01`;
+  const addMonths = (m, n) => { const p = Planner.parse(m); return Planner.ymd(new Date(p.getFullYear(), p.getMonth() + n, 1)); };
+  // the exams and events on a day, as small chips (week header, list, month)
+  const itemChip = (t) => `<button class="tt-item ${t.exam ? 'exam' : 'event'}" data-act="edit-item" data-id="${esc(t.id)}" title="${esc([t.exam ? 'Exam' : 'Event', t.text, t.at ? fmtTime(t.at) : '', t.venue].filter(Boolean).join(' · '))}">${btnSvg(t.exam ? 'exam' : 'cal')}<span>${t.at ? `${fmtTime(t.at)} ` : ''}${esc(t.text)}</span></button>`;
 
   // ---------- week grid ----------
   function weekHtml() {
@@ -52,8 +59,10 @@ function TimetableView(root) {
       const br = Planner.inBreak(d, PL.semester);
       return `<div class="tt-col${d === today ? ' today' : ''}${br ? ' break' : ''}" data-date="${d}" data-lanes="${lanes.length || 1}">${br ? `<span class="br-tag">${esc(br.label)}</span>` : ''}${list.map((o) => blockHtml(o, from)).join('')}</div>`;
     }).join('');
+    const items = show.map((d) => Planner.dayItems(d, PL));
+    const itemRow = items.some((x) => x.length) ? `<div class="tt-days tt-items"><div class="tt-corner"></div>${items.map((x) => `<div class="tt-ic">${x.map(itemChip).join('')}</div>`).join('')}</div>` : '';
     return `<div class="tt-week" data-cols="${show.length}" data-from="${from}">
-      <div class="tt-days"><div class="tt-corner"></div>${head}</div>
+      <div class="tt-days"><div class="tt-corner"></div>${head}</div>${itemRow}
       <div class="tt-scroll"><div class="tt-grid" data-hours="${hours.length}"><div class="tt-times">${hours.map((x) => `<span>${fmtTime(`${String(x).padStart(2, '0')}:00`)}</span>`).join('')}</div>${cols}<i class="tt-now" hidden></i></div></div></div>`;
   }
   function blockHtml(o, from) {
@@ -95,16 +104,127 @@ function TimetableView(root) {
   function listHtml() {
     const today = Planner.today(); let html = '';
     for (let i = 0; i < 14; i++) {
-      const d = Planner.addDays(st.first, i); const list = Planner.occurrencesOn(d, PL);
+      const d = Planner.addDays(st.first, i); const list = Planner.occurrencesOn(d, PL); const items = Planner.dayItems(d, PL);
       const br = Planner.inBreak(d, PL.semester);
-      if (!list.length && !(br && Planner.weekday(d) === WEEK_START)) continue;
+      if (!list.length && !items.length && !(br && Planner.weekday(d) === WEEK_START)) continue;
       html += `<section class="ag-day${d === today ? ' today' : ''}${d < today ? ' past' : ''}"><h3>${d === today ? 'Today · ' : ''}${fmtDate(d, true)}${br ? ` <span class="chip warn">${esc(br.label)}</span>` : ''}</h3>
+        ${items.length ? `<div class="ag-items">${items.map(itemChip).join('')}</div>` : ''}
         ${list.map((o) => { const chip = STATUS_CHIP[o.status]; return `<button class="ag-row st-${o.status}" data-key="${esc(o.key)}" data-date="${d}" data-c="${esc(o.cls.color)}">
           <span class="ag-time">${fmtTime(o.start)}<small>${fmtTime(o.end)}</small></span><span class="ag-ico">${classIcon(o.cls)}</span>
           <span class="ag-main"><b>${esc(classLabel(o.cls))}</b> ${esc(classSub(o.cls))}<small>${esc([KIND[o.kind], o.section, o.mode === 'online' ? 'Online' : o.venue].filter(Boolean).join(' · '))}</small>${o.notes?.length ? `<small class="ag-notes">${esc(Planner.notesLine(o.notes))}</small>` : ''}</span>
           ${chip ? `<span class="chip ${chip[1]}">${chip[0]}</span>` : ''}</button>`; }).join('')}</section>`;
     }
     return html || `<div class="empty small">${emptyArt('cal')}<h3>No classes in these two weeks</h3><p>Nothing is scheduled. Use the arrows to look further ahead.</p></div>`;
+  }
+
+  // ---------- month ----------
+  // A whole month at a glance: each day shows its classes as coloured dots, then quizzes, tests, exams and events.
+  // Click a day to open its week.
+  function monthHtml() {
+    const m = st.month; const p = Planner.parse(m); const today = Planner.today();
+    const start = Planner.startOfWeek(m, WEEK_START); const next = addMonths(m, 1);
+    const weeks = Math.ceil(Planner.daysBetween(start, next) / 7);
+    const names = Array.from({ length: 7 }, (_, i) => DAYS[(WEEK_START + i) % 7]);
+    let cells = '';
+    for (let i = 0; i < weeks * 7; i++) {
+      const d = Planner.addDays(start, i); const inMonth = d >= m && d < next;
+      const occ = Planner.occurrencesOn(d, PL).filter((o) => o.live);
+      const notes = occ.flatMap((o) => (o.notes || []).filter((n) => n.tag !== 'other' && n.tag !== 'bring').map((n) => ({ o, n })));
+      const items = Planner.dayItems(d, PL); const reps = occ.filter((o) => o.status === 'replacement' || o.status === 'moved-in');
+      const chips = [
+        ...items.map((t) => `<span class="mc-chip ${t.exam ? 'exam' : 'event'}">${esc(t.text)}</span>`),
+        ...notes.map(({ o, n }) => `<span class="mc-chip ${Planner.NOTE_TAGS[n.tag]?.[1] || ''}">${esc(`${Planner.NOTE_TAGS[n.tag]?.[0]} · ${classLabel(o.cls)}`)}</span>`),
+        ...reps.map((o) => `<span class="mc-chip good">${esc(`Replacement · ${classLabel(o.cls)}`)}</span>`),
+      ];
+      const br = Planner.inBreak(d, PL.semester);
+      const label = `${fmtDate(d, true)}: ${occ.length} class${occ.length === 1 ? '' : 'es'}${chips.length ? `, ${chips.length} more` : ''}`;
+      cells += `<button class="mc${inMonth ? '' : ' out'}${d === today ? ' today' : ''}${br ? ' break' : ''}" data-act="open-day" data-date="${d}" aria-label="${esc(label)}">
+        <span class="mc-n">${Planner.parse(d).getDate()}</span>
+        ${occ.length ? `<span class="mc-dots">${occ.slice(0, 6).map((o) => `<i data-c="${esc(o.cls.color)}"></i>`).join('')}</span>` : ''}
+        ${chips.slice(0, 3).join('')}${chips.length > 3 ? `<span class="mc-more">+${chips.length - 3} more</span>` : ''}</button>`;
+    }
+    return `<div class="tt-month"><div class="mh">${names.map((n) => `<span>${n}</span>`).join('')}</div><div class="mg" data-weeks="${weeks}">${cells}</div></div>`;
+  }
+
+  // ---------- Add: one button for everything you can put in the timetable ----------
+  const ADD_KINDS = [
+    ['class', 'A class', 'Every week, like a lecture or a tutorial', 'cal'],
+    ['quiz', 'A quiz or test', 'In one of your classes, on a day', 'exam'],
+    ['replacement', 'A replacement class', 'An extra class on a day', 'undo'],
+    ['exam', 'An exam', 'With a countdown on Today', 'exam'],
+    ['event', 'Something else on a day', 'A talk, a club meeting, a deadline…', 'plus'],
+  ];
+  function openAddMenu(anchor) {
+    openPopover(anchor, `<h4>Add to your timetable</h4><div class="pick-list add-list">${ADD_KINDS.map(([k, l, d, i]) => `<button data-pick="${k}">${btnSvg(i)}<span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>`,
+      (k) => { closePopover(); if (k === 'class') editClass(null); else openAdd(k); });
+  }
+  // the day new things go on: today in this week, else the first day you're looking at
+  const addDay = () => (st.view === 'month' ? (monthOf(Planner.today()) === st.month ? Planner.today() : st.month) : st.first === thisWeek() ? Planner.today() : st.first);
+  function openAdd(what, date = addDay()) {
+    const live = (d) => Planner.occurrencesOn(d, PL).filter((o) => o.live);
+    const firstClass = PL.classes[0]?.id || '';
+    const form = { date, title: '', at: '', end: '', venue: '', link: '', note: '', tag: what === 'quiz' ? 'quiz' : '', classId: what === 'quiz' ? '' : '', kind: 'lecture', occ: live(date)[0]?.key || '' };
+    if (what === 'replacement') { form.classId = firstClass; form.at = '09:00'; form.end = '11:00'; }
+    openSheet({ type: 'add', what, form });
+  }
+  function editItem(id) {
+    const t = PL.tasks.find((x) => x.id === id); if (!t) return;
+    openSheet({ type: 'add', what: t.exam ? 'exam' : 'event', editId: id, form: { date: t.due || Planner.today(), title: t.text, at: t.at || '', end: t.end || '', venue: t.venue || '', classId: t.classId || '' } });
+  }
+  function addHtml(s) {
+    const f = s.form; const w = s.what;
+    const classOpts = (opt) => `${opt ? '<option value="">None</option>' : ''}${PL.classes.map((c) => `<option value="${esc(c.id)}"${f.classId === c.id ? ' selected' : ''}>${esc(classFull(c))}</option>`).join('')}`;
+    const title = { quiz: 'Add a quiz or test', replacement: 'Add a replacement class', exam: s.editId ? 'Exam' : 'Add an exam', event: s.editId ? 'Event' : 'Add something on a day' }[w];
+    let fields = '';
+    if (w === 'quiz') {
+      const occ = Planner.occurrencesOn(f.date, PL).filter((o) => o.live);
+      fields = `${field('Day', inp('date', f.date, 'type="date"'))}
+        ${occ.length ? `<div class="pick-row"><span class="lbl">In which class</span><div class="chips" role="radiogroup" aria-label="Class">${occ.map((o) => `<button type="button" role="radio" aria-checked="${o.key === f.occ}" data-act="add-occ" data-k="${esc(o.key)}">${esc(`${classLabel(o.cls)} · ${fmtTime(o.start)}`)}</button>`).join('')}</div></div>`
+          : `<p class="occ-note">You have no classes on ${esc(fmtDate(f.date, true))}. Pick another day, or <button type="button" class="link" data-act="add-as-event">add it as something else on this day</button>.</p>`}
+        <div class="pick-row"><span class="lbl">What</span><div class="chips" role="radiogroup" aria-label="What">${Object.entries(Planner.NOTE_TAGS).filter(([k]) => k !== 'other').map(([k, [l]]) => `<button type="button" role="radio" aria-checked="${k === f.tag}" data-act="add-tag" data-tag="${k}">${l}</button>`).join('')}</div></div>
+        ${field('Details (optional)', inp('note', f.note, `maxlength="200" placeholder="${f.tag === 'bring' ? 'e.g. calculator, printed notes' : 'e.g. chapters 1–3'}"`), 'wide')}`;
+    } else if (w === 'replacement') {
+      fields = `${field('Class', `<select data-f="classId">${classOpts(false)}</select>`, 'wide')}
+        <div class="row3">${field('Day', inp('date', f.date, 'type="date"'))}${field('Starts', inp('at', f.at, 'type="time"'))}${field('Ends', inp('end', f.end, 'type="time"'))}</div>
+        <div class="pick-row"><span class="lbl">Kind</span>${kindSeg(f.kind, 'add-kind')}</div>
+        <div class="row2">${field('Place', inp('venue', f.venue, 'placeholder="Same as usual" list="tt-venues" autocomplete="off"'))}${field('Meeting link (if online)', inp('link', f.link, 'type="url" placeholder="https://…"'))}</div>
+        <datalist id="tt-venues">${Planner.venues(PL).map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
+    } else {
+      fields = `${field(w === 'exam' ? 'Which exam' : 'What', inp('title', f.title, `maxlength="300" placeholder="${w === 'exam' ? 'e.g. Calculus final' : 'e.g. Career fair'}"`), 'wide')}
+        <div class="row3">${field('Day', inp('date', f.date, 'type="date"'))}${field(w === 'exam' ? 'Starts' : 'Starts (optional)', inp('at', f.at, 'type="time"'))}${w === 'event' ? field('Ends (optional)', inp('end', f.end, 'type="time"')) : ''}</div>
+        <div class="row2">${field('Place (optional)', inp('venue', f.venue, 'maxlength="80" list="tt-venues" autocomplete="off"'))}${field('Class (optional)', `<select data-f="classId">${classOpts(true)}</select>`)}</div>
+        <datalist id="tt-venues">${Planner.venues(PL).map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
+    }
+    return `<form class="sheet-card editor" novalidate role="dialog" aria-label="${esc(title)}" data-add>
+      <div class="ed-head"><h3>${esc(title)}</h3><button type="button" class="hbtn" data-act="close" aria-label="Close">${btnSvg('close')}</button></div>
+      ${fields}
+      <p class="form-error" role="alert">${esc(s.error || '')}</p>
+      <div class="actions left"><button type="submit" class="btn primary">${s.editId ? 'Save' : 'Add'}</button><button type="button" class="btn" data-act="close">Cancel</button>${s.editId ? '<span class="grow"></span><button type="button" class="btn danger" data-act="del-item">Delete</button>' : ''}</div></form>`;
+  }
+  function saveAdd(s) {
+    const f = s.form; const w = s.what;
+    const err = (m) => { s.error = m; renderSheet(); return false; };
+    if (!f.date) return err('Pick a day.');
+    if (w === 'quiz') {
+      const o = Planner.occurrencesOn(f.date, PL).find((x) => x.key === f.occ && x.live);
+      if (!o) return err('Pick the class it’s in.');
+      if (!f.tag) return err('Pick what it is: a quiz, a test…');
+      savePlanner({ changes: [...PL.changes, { id: newId('x'), type: 'note', classId: o.classId, ref: o.ref, date: o.date, tag: f.tag, note: f.note.trim() }] });
+      globalThis.showNotice?.({ kind: 'success', title: `${Planner.NOTE_TAGS[f.tag][0]} added to ${classLabel(o.cls)}`, detail: fmtDate(o.date, true) });
+    } else if (w === 'replacement') {
+      if (!f.classId) return err('Pick the class.');
+      if (!f.at || !f.end || f.end <= f.at) return err('The end time has to be after the start.');
+      if (f.link && !isLink(f.link)) return err('Use a full https:// meeting link.');
+      savePlanner({ changes: [...PL.changes, { id: newId('x'), type: 'replacement', classId: f.classId, date: f.date, start: f.at, end: f.end, venue: f.venue, link: f.link, note: '', kind: f.kind || 'lecture', section: '' }] });
+    } else {
+      if (!f.title.trim()) return err(w === 'exam' ? 'Name the exam, e.g. Calculus final.' : 'Say what it is.');
+      if (f.at && f.end && f.end <= f.at) return err('The end time has to be after the start.');
+      const fields = w === 'exam' ? { exam: true, at: f.at || null, venue: f.venue.trim() } : { event: true, at: f.at || null, end: f.at && f.end ? f.end : null, venue: f.venue.trim() };
+      const base = { text: f.title.trim(), due: f.date, classId: f.classId || null, ...fields };
+      if (s.editId) savePlanner({ tasks: PL.tasks.map((t) => { if (t.id !== s.editId) return t; const { exam: _e, event: _v, at: _a, end: _n, venue: _p, ...rest } = t; return { ...rest, ...base }; }) });
+      else savePlanner({ tasks: [{ id: newId('t'), done: false, created: Date.now(), doneAt: null, ...base }, ...PL.tasks] });
+    }
+    return true;
   }
 
   function emptyHtml() {
@@ -131,7 +251,7 @@ function TimetableView(root) {
   function classNotes(o, s) {
     const tag = s.noteTag || 'quiz'; const forNext = s.noteFor === 'next';
     const next = nextOcc(o);
-    return `<div class="occ-notes"><div class="ot-head"><span>In this class</span></div>
+    return `<div class="occ-notes"><div class="ot-head"><span>Quizzes, tests and notes for this class</span></div>
       ${(o.notes || []).map((n) => `<div class="on-row"><span class="chip ${Planner.NOTE_TAGS[n.tag]?.[1] || ''}">${esc(Planner.NOTE_TAGS[n.tag]?.[0] || 'Note')}</span><span class="on-text">${esc(n.note || '')}</span><button class="hbtn" data-act="note-del" data-id="${esc(n.id)}" aria-label="Remove note" title="Remove">${btnSvg('close')}</button></div>`).join('')}
       <div class="on-add"><div class="chips" role="radiogroup" aria-label="What">${Object.entries(Planner.NOTE_TAGS).map(([k, [l]]) => `<button type="button" role="radio" aria-checked="${k === tag}" data-act="note-tag" data-tag="${k}">${l}</button>`).join('')}</div>
         <div class="on-line"><input class="on-input" maxlength="200" placeholder="${tag === 'bring' ? 'What to bring or do, e.g. calculator, printed notes' : tag === 'other' ? 'e.g. read chapter 3 before class' : 'Details (optional), e.g. chapters 1–3'}" aria-label="Note">
@@ -145,7 +265,7 @@ function TimetableView(root) {
   }
   // the class's open tasks, with a box to add one due at its next meeting
   function classTasks(c) {
-    const open = PL.tasks.filter((t) => t.classId === c.id && !t.done).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
+    const open = PL.tasks.filter((t) => t.classId === c.id && !t.done && !t.event).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
     const next = Planner.nextMeeting(PL, c.id, Planner.today());
     return `<div class="occ-tasks"><div class="ot-head"><span>Tasks for this class</span><span class="n">${open.length || ''}</span></div>
       ${open.slice(0, 6).map((t) => `<div class="ot-row"><button class="check" data-act="task-done" data-id="${esc(t.id)}" aria-label="Mark done">${btnSvg('check')}</button><span class="ot-text">${esc(t.text)}</span>${t.due ? `<span class="ot-due${t.due < Planner.today() ? ' late' : ''}">${esc(fmtDate(t.due))}</span>` : ''}</div>`).join('')}
@@ -225,6 +345,7 @@ function TimetableView(root) {
           <span class="grow"></span><button class="btn small" data-act="sub-replace">Add replacement…</button><button class="btn small primary" data-act="class-page" data-id="${esc(c.id)}">${btnSvg('cal')}Class page</button><button class="btn small" data-act="edit-class" data-id="${esc(c.id)}">${btnSvg('edit')}Edit class</button>
         </div>`}</div>`;
     }
+    if (s.type === 'add') return addHtml(s);
     if (s.type === 'hub') return classPageHtml(PL.classes.find((k) => k.id === s.id));
     if (s.type === 'class') {
       const d = s.draft;
@@ -301,7 +422,12 @@ function TimetableView(root) {
   root.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-act],[data-view],[data-key],[data-icon],[data-color],[data-mode],[data-ws]'); if (!t || !root.contains(t)) return;
     const s = st.sheet; const act = t.dataset.act;
-    if (t.dataset.view) { st.view = t.dataset.view; render(); return; }
+    if (t.dataset.view) {
+      const v = t.dataset.view;
+      if (v === 'month' && st.view !== 'month') st.month = monthOf(st.first === thisWeek() ? Planner.today() : st.first);
+      if (v !== 'month' && st.view === 'month') st.first = Planner.startOfWeek(st.month === monthOf(Planner.today()) ? Planner.today() : st.month, WEEK_START);
+      st.view = v; render(); return;
+    }
     if (t.dataset.key && !act) { const o = findOcc(t.dataset.key, t.dataset.date); if (o) openSheet({ type: 'occ', key: o.key, date: o.date }); return; }
     if (t.dataset.icon) { s.draft.icon = s.draft.icon === t.dataset.icon ? '' : t.dataset.icon; renderSheet(); return; }
     if (t.dataset.color) { s.draft.color = t.dataset.color; renderSheet(); return; }
@@ -309,10 +435,21 @@ function TimetableView(root) {
     if (t.dataset.ws) { hub.setSettings({ weekStart: Number(t.dataset.ws) }); return; }
     const o = s?.type === 'occ' ? findOcc(s.key, s.date) : null;
     switch (act) {
-      case 'prev': st.first = Planner.addDays(st.first, st.view === 'list' ? -14 : -7); render(); break;
-      case 'next': st.first = Planner.addDays(st.first, st.view === 'list' ? 14 : 7); render(); break;
-      case 'this': st.first = Planner.startOfWeek(Planner.today(), WEEK_START); render(); break;
+      case 'prev': if (st.view === 'month') st.month = addMonths(st.month, -1); else st.first = Planner.addDays(st.first, st.view === 'list' ? -14 : -7); render(); break;
+      case 'next': if (st.view === 'month') st.month = addMonths(st.month, 1); else st.first = Planner.addDays(st.first, st.view === 'list' ? 14 : 7); render(); break;
+      case 'this': st.first = thisWeek(); st.month = monthOf(Planner.today()); render(); break;
+      case 'open-day': st.first = Planner.startOfWeek(t.dataset.date, WEEK_START); st.view = 'week'; render(); break;
+      case 'add': e.stopPropagation(); openAddMenu(t); break;
       case 'add-class': editClass(null); break;
+      case 'edit-item': editItem(t.dataset.id); break;
+      case 'add-occ': s.form.occ = t.dataset.k; renderSheet(); break;
+      case 'add-tag': s.form.tag = t.dataset.tag; renderSheet(); $('[data-f="note"]', sheet)?.focus(); break;
+      case 'add-kind': s.form.kind = t.dataset.k; renderSheet(); break;
+      case 'add-as-event': s.what = 'event'; s.error = ''; renderSheet(); $('[data-f="title"]', sheet)?.focus(); break;
+      case 'del-item': { const id = s.editId; const at = PL.tasks.findIndex((x) => x.id === id); const was = PL.tasks[at];
+        savePlanner({ tasks: PL.tasks.filter((x) => x.id !== id) }); closeSheet();
+        if (was) globalThis.showNotice?.({ kind: 'success', title: `Deleted: ${was.text}`, actions: [{ label: 'Undo', run: () => { if (PL.tasks.some((x) => x.id === id)) return; const tasks = [...PL.tasks]; tasks.splice(Math.min(at, tasks.length), 0, was); savePlanner({ tasks }); } }] });
+        break; }
       case 'edit-class': editClass(t.dataset.id); break;
       case 'class-page': openSheet({ type: 'hub', id: t.dataset.id }); break;
       case 'focus-class': if (typeof Focus !== 'undefined') Focus.act('start', null, t.dataset.id); closeSheet(); globalThis.showNotice?.({ id: 'focus', kind: 'info', title: 'Focus started', detail: 'It shows in Tasks and in the tray.' }); break;
@@ -375,6 +512,11 @@ function TimetableView(root) {
   root.addEventListener('input', (e) => {
     const f = e.target.dataset.f; const s = st.sheet; if (!f || !s) return;
     const v = e.target.value;
+    if (s.type === 'add') {
+      s.form[f] = v;
+      if (s.what === 'quiz' && f === 'date') { s.form.occ = Planner.occurrencesOn(v, PL).find((o) => o.live)?.key || ''; renderSheet(); } // that day's classes
+      return;
+    }
     if (s.type === 'occ') { s.form[f] = v; const cl = $('.clash', sheet); const o = findOcc(s.key, s.date); if (cl && o && ['date', 'start', 'end'].includes(f)) cl.textContent = clashText(o, s); return; }
     const parts = f.split('.');
     if (parts[0] === 's') s.draft.sessions[parts[1]][parts[2]] = parts[2] === 'day' ? Number(v) : v;
@@ -385,6 +527,7 @@ function TimetableView(root) {
   root.addEventListener('submit', (e) => {
     e.preventDefault();
     const s = st.sheet; if (!s) return;
+    if (s.type === 'add') { if (saveAdd(s)) closeSheet(); return; }
     if (s.type === 'class') {
       const d = s.draft;
       s.error = !d.code.trim() && !d.name.trim() ? 'Give the class a code or a name.'
@@ -428,19 +571,38 @@ function TimetableView(root) {
   function render() {
     if (lastWeekStart !== WEEK_START) { lastWeekStart = WEEK_START; st.first = Planner.startOfWeek(st.first, WEEK_START); }
     const { range, tag } = weekLabel(st.first, PL.semester);
-    $('.lv-sub', root).textContent = PL.classes.length ? [tag, st.view === 'list' ? `from ${range.split(/–| – /)[0]}` : range, PL.semester.name].filter(Boolean).join(' · ') : 'Your weekly classes';
+    if (!st.month) st.month = monthOf(Planner.today());
+    const monthName = (m) => { const p = Planner.parse(m); return `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][p.getMonth()]} ${p.getFullYear()}`; };
+    $('.lv-sub', root).textContent = !PL.classes.length ? 'Your weekly classes'
+      : st.view === 'month' ? [monthName(st.month), PL.semester.name].filter(Boolean).join(' · ')
+        : [tag, st.view === 'list' ? `from ${range.split(/–| – /)[0]}` : range, PL.semester.name].filter(Boolean).join(' · ');
+    // Looking at another week or month: say so, with a way back (it's easy to miss that you scrolled away)
+    const wks = Math.round(Planner.daysBetween(thisWeek(), st.first) / 7);
+    const mos = (() => { const a = Planner.parse(monthOf(Planner.today())); const b = Planner.parse(st.month); return (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); })();
+    const off = !PL.classes.length ? 0 : st.view === 'month' ? mos : wks;
+    away.hidden = !off;
+    if (!off) away.replaceChildren();
+    else {
+      const unit = st.view === 'month' ? 'month' : 'week'; const n = Math.abs(off);
+      const rel = off === 1 ? `next ${unit}` : off === -1 ? `last ${unit}` : off > 0 ? `in ${n} ${unit}s` : `${n} ${unit}s ago`;
+      away.innerHTML = `${btnSvg('cal')}<span>You’re looking at <b>${esc(st.view === 'month' ? monthName(st.month) : range)}</b> (${rel})</span><button class="btn small" data-act="this">Back to this ${unit}</button>`;
+    }
+    $('.tt-nav [data-act="prev"]', root).setAttribute('aria-label', st.view === 'month' ? 'Previous month' : 'Previous week');
+    $('.tt-nav [data-act="next"]', root).setAttribute('aria-label', st.view === 'month' ? 'Next month' : 'Next week');
+    $('.tt-nav [data-act="prev"]', root).title = $('.tt-nav [data-act="prev"]', root).getAttribute('aria-label');
+    $('.tt-nav [data-act="next"]', root).title = $('.tt-nav [data-act="next"]', root).getAttribute('aria-label');
     $$('[data-view]', root).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === st.view)));
     $('.tt-tools', root).classList.toggle('bare', !PL.classes.length);
     const scroll = $('.tt-scroll', body)?.scrollTop;
-    const view = st.view === 'week' && tooNarrow() ? 'list' : st.view; // a week grid doesn't fit a narrow pane
+    const view = st.view === 'week' && tooNarrow() ? 'list' : st.view; // a week grid doesn't fit a narrow pane (a month does, with dots only)
     $$('[data-view]', root).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === view)));
-    body.innerHTML = !PL.classes.length ? emptyHtml() : view === 'week' ? weekHtml() : listHtml();
+    body.innerHTML = !PL.classes.length ? emptyHtml() : view === 'week' ? weekHtml() : view === 'month' ? monthHtml() : listHtml();
     body.className = `tt-body ${PL.classes.length ? view : 'none'}`;
     if (view === 'week') {
       layoutWeek();
       const sc = $('.tt-scroll', body);
       if (sc) sc.scrollTop = scroll ?? Math.max(0, (Math.min(...$$('.tt-block', body).map((b) => Number(b.dataset.top)), 1) - 0.5) * HOUR);
-    } else paint(body);
+    } else { paint(body); const mg = $('.mg', body); if (mg) mg.style.setProperty('--weeks', mg.dataset.weeks); } // the page's CSP allows no style attributes
     if (st.sheet) renderSheet();
   }
   // re-draw when the pane gets narrow or wide enough to switch between week and list, or when the UI scale changes

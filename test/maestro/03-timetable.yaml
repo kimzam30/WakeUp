@@ -9,8 +9,12 @@ name: timetable
 - takeScreenshot: shots/tt-02-week
 - swipe: { direction: LEFT, duration: 300 }
 - takeScreenshot: shots/tt-03-week-next
-- swipe: { direction: RIGHT, duration: 300 }
-- tapOn: { text: "This week", optional: true }
+# away from this week: the banner says so and brings you back
+- assertVisible: "You’re looking at.*"
+- tapOn: "Back to this week"
+- assertNotVisible: "You’re looking at.*"
+- tapOn: "Month"
+- takeScreenshot: shots/tt-03b-month
 - tapOn: "List"
 # a meeting's details
 - tapOn: { text: "CSP1123.*", index: 0 }
@@ -31,8 +35,11 @@ name: timetable
 - takeScreenshot: shots/tt-07-class-page
 - tapOn: "Back"
 - tapOn: { text: "Close details", optional: true }
-# add a second class from the header
+# Add offers each kind in plain words; a class opens the class editor
 - tapOn: "Add"
+- assertVisible: "A quiz or test"
+- takeScreenshot: shots/tt-08-add
+- tapOn: "A class"
 - assertVisible: "New class"
 - tapOn: "e.g. CSP1123"
 - inputText: "MPU3412"

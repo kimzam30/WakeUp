@@ -20,6 +20,14 @@ import type { Change, Kind, Occurrence, Semester } from '../../lib/types';
 import { ClassNotes } from '../../ui/ClassNotes';
 import { undoToast } from '../../ui/Toast';
 import { openJoin } from '../../lib/open';
+import { AddSheet } from '../../ui/AddSheet';
+import { MonthGrid } from '../../ui/MonthGrid';
+import type { Task } from '../../lib/types';
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthOf = (d: string) => `${d.slice(0, 7)}-01`;
+const addMonths = (m: string, n: number) => { const p = Planner.parse(m); return Planner.ymd(new Date(p.getFullYear(), p.getMonth() + n, 1)); };
+const monthName = (m: string) => { const p = Planner.parse(m); return `${MONTH_NAMES[p.getMonth()]} ${p.getFullYear()}`; };
 
 
 export default function Timetable() {
@@ -30,7 +38,7 @@ export default function Timetable() {
   const mode = useStore((s) => s.settings.classLabel);
   const cover = size === 'cover';
   // the view follows the window (phone → list, tablet → week) until you pick one yourself
-  const [pick, setPick] = useState<'list' | 'week' | null>(null);
+  const [pick, setPick] = useState<'list' | 'week' | 'month' | null>(null);
   const view = cover ? 'list' : pick ?? (wide ? 'week' : 'list');
   const today = useToday();
   // the week shown: this week again whenever the day or the week start changes, else wherever you moved it
@@ -39,6 +47,15 @@ export default function Timetable() {
   if (nav.base !== thisWeek) setNav({ base: thisWeek, first: thisWeek }); // React's "adjust state when a prop changes"
   const first = nav.base === thisWeek ? nav.first : thisWeek;
   const setFirst = (f: string | ((prev: string) => string)) => setNav((n) => ({ ...n, first: typeof f === 'function' ? f(n.first) : f }));
+  const thisMonth = monthOf(today);
+  const [mnav, setMnav] = useState({ base: thisMonth, month: thisMonth });
+  if (mnav.base !== thisMonth) setMnav({ base: thisMonth, month: thisMonth });
+  const month = mnav.base === thisMonth ? mnav.month : thisMonth;
+  const setMonth = (m: string) => setMnav((n) => ({ ...n, month: m }));
+  // Add: the day new things go on is today, or the first day you're looking at
+  const [add, setAdd] = useState<{ editId: string | null } | null>(null);
+  const addDay = view === 'month' ? (month === thisMonth ? today : month) : view === 'week' && first !== thisWeek ? first : today;
+  const editItem = (t: Task) => setAdd({ editId: t.id });
   const [picked, setSel] = useState<Occurrence | null>(null);
   // the picked class meeting, read again from the timetable so edits (kind, notes) show at once
   const sel = useMemo(() => (picked ? Planner.occurrencesOn(picked.date, planner).find((x) => x.key === picked.key) ?? picked : null), [picked, planner]);
@@ -46,7 +63,7 @@ export default function Timetable() {
   const panel = twoCol && view === 'week'; // details beside the grid instead of a sheet
 
   const days = useMemo(() => Array.from({ length: view === 'week' ? 7 : 14 }, (_, i) => Planner.addDays(view === 'week' ? first : today, i)), [view, first, today]);
-  const byDay = useMemo(() => days.map((d) => ({ d, list: Planner.occurrencesOn(d, planner) })), [days, planner]);
+  const byDay = useMemo(() => days.map((d) => ({ d, list: Planner.occurrencesOn(d, planner), items: Planner.dayItems(d, planner) })), [days, planner]);
   const end = Planner.addDays(first, 6);
   const range = `${Planner.parse(first).getDate()} ${MONTHS[Planner.parse(first).getMonth()]} – ${Planner.parse(end).getDate()} ${MONTHS[Planner.parse(end).getMonth()]}`;
   const wk = Planner.weekOf(view === 'week' ? first : today, planner.semester, weekStart);
@@ -61,20 +78,25 @@ export default function Timetable() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S(2) }}>
         <View style={{ flex: 1 }}>
           <Txt kind="display">Timetable</Txt>
-          <Txt kind="small" muted>{[wk?.week ? `Week ${wk.week}` : '', view === 'week' ? range : 'Next two weeks', planner.semester.name].filter(Boolean).join(' · ')}</Txt>
+          <Txt kind="small" muted>{view === 'month' ? [monthName(month), planner.semester.name].filter(Boolean).join(' · ') : [wk?.week ? `Week ${wk.week}` : '', view === 'week' ? range : 'Next two weeks', planner.semester.name].filter(Boolean).join(' · ')}</Txt>
         </View>
-        <Button kind="primary" icon="plus" label={size === 'compact' ? 'Add' : 'Add class'} small onPress={() => router.push('/class')} />
+        <Button kind="primary" icon="plus" label="Add" small onPress={() => setAdd({ editId: null })} />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S(2), flexWrap: 'wrap' }}>
-        <Segmented label="View" value={view} onChange={setPick} options={[['list', 'List'], ['week', 'Week']]} />
+        <Segmented label="View" value={view} onChange={setPick} options={[['list', 'List'], ['week', 'Week'], ['month', 'Month']]} />
         {view === 'week' ? <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <IconButton icon="chevL" label="Previous week" onPress={() => setFirst(Planner.addDays(first, -7))} />
-          <Button kind="plain" small label="This week" onPress={() => setFirst(Planner.startOfWeek(today, weekStart))} />
+          <Button kind="plain" small label="Today" onPress={() => setFirst(thisWeek)} />
           <IconButton icon="chevR" label="Next week" onPress={() => setFirst(Planner.addDays(first, 7))} />
+        </View> : view === 'month' ? <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <IconButton icon="chevL" label="Previous month" onPress={() => setMonth(addMonths(month, -1))} />
+          <Button kind="plain" small label="Today" onPress={() => setMonth(thisMonth)} />
+          <IconButton icon="chevR" label="Next month" onPress={() => setMonth(addMonths(month, 1))} />
         </View> : null}
         <View style={{ flex: 1 }} />
         <Button kind="plain" small icon="edit" label="Semester" onPress={() => setSemOpen(true)} />
       </View>
+      <Away view={view} first={first} thisWeek={thisWeek} range={range} month={month} thisMonth={thisMonth} onBack={() => (view === 'month' ? setMonth(thisMonth) : setFirst(thisWeek))} />
     </View>
   );
 
@@ -82,12 +104,19 @@ export default function Timetable() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       {!planner.classes.length ? (
         <Page>{header}<Empty icon="cal" title="Add your classes once" body="Each class repeats every week for the semester, skipping breaks. You can cancel, move or put a single date online, or add a replacement." action={cover ? undefined : <Button kind="primary" icon="plus" label="Add class" onPress={() => router.push('/class')} />} /></Page>
+      ) : view === 'month' ? (
+        <Page max={1100}>
+          {header}
+          <MonthGrid month={month} onPickDay={(d) => { setFirst(Planner.startOfWeek(d, weekStart)); setPick('week'); }} />
+          <MonthItems month={month} onEdit={editItem} />
+        </Page>
       ) : view === 'list' ? (
         <Page max={cover ? 420 : 760} gap={S(7)}>
           {header}
-          {byDay.filter((x) => x.list.length || x.d === today).slice(0, cover ? 2 : undefined).map(({ d, list }) => (
+          {byDay.filter((x) => x.list.length || x.items.length || x.d === today).slice(0, cover ? 2 : undefined).map(({ d, list, items }) => (
             <View key={d} style={{ gap: S(1) }}>
               <Head title={d === today ? 'Today' : d === Planner.addDays(today, 1) ? 'Tomorrow' : fmtDate(d)} />
+              {items.map((t, i) => <ItemLine key={t.id} t={t} first={!i} onPress={cover ? undefined : () => editItem(t)} />)}
               {list.length ? list.map((o, i) => (
                 <Line key={o.key} first={!i} onPress={() => setSel(o)}>
                   <Txt kind="small" muted numberOfLines={1} adjustsFontSizeToFit style={{ width: 60, fontVariant: ['tabular-nums'] }}>{fmtTime(o.start)}</Txt>
@@ -99,20 +128,76 @@ export default function Timetable() {
                   </View>
                   {STATUS[o.status] ? <Chip small label={STATUS[o.status][0]} tone={STATUS[o.status][1]} /> : null}
                 </Line>
-              )) : <Line first><Txt muted>No classes today.</Txt></Line>}
+              )) : items.length ? null : <Line first><Txt muted>No classes today.</Txt></Line>}
             </View>
           ))}
         </Page>
       ) : panel ? (
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          <View style={{ flex: 1 }}><WeekGrid header={header} byDay={byDay} onPick={setSel} picked={sel?.key} onSwipe={(d) => setFirst((f) => Planner.addDays(f, 7 * d))} /></View>
+          <View style={{ flex: 1 }}><WeekGrid header={header} byDay={byDay} onPick={setSel} picked={sel?.key} onSwipe={(d) => setFirst((f) => Planner.addDays(f, 7 * d))} onItem={editItem} /></View>
           {sel ? <SidePanel o={sel} onClose={() => setSel(null)} /> : null}
         </View>
       ) : (
-        <WeekGrid header={header} byDay={byDay} onPick={setSel} onSwipe={(d) => setFirst((f) => Planner.addDays(f, 7 * d))} />
+        <WeekGrid header={header} byDay={byDay} onPick={setSel} onSwipe={(d) => setFirst((f) => Planner.addDays(f, 7 * d))} onItem={editItem} />
       )}
       {panel ? null : <OccurrenceSheet o={sel} onClose={() => setSel(null)} />}
       <SemesterSheet open={semOpen} onClose={() => setSemOpen(false)} semester={planner.semester} />
+      <AddSheet open={!!add} date={addDay} editId={add?.editId} onClose={() => setAdd(null)} />
+    </View>
+  );
+}
+
+// "You're looking at 8–14 Dec (next week)": it's easy to miss that you've moved away from this week
+function Away({ view, first, thisWeek, range, month, thisMonth, onBack }: { view: string; first: string; thisWeek: string; range: string; month: string; thisMonth: string; onBack: () => void }) {
+  const { c } = useTheme();
+  if (view === 'list') return null;
+  const m = Planner.parse(month); const t = Planner.parse(thisMonth);
+  const off = view === 'month' ? (m.getFullYear() - t.getFullYear()) * 12 + m.getMonth() - t.getMonth() : Math.round(Planner.daysBetween(thisWeek, first) / 7);
+  if (!off) return null;
+  const unit = view === 'month' ? 'month' : 'week'; const n = Math.abs(off);
+  const rel = off === 1 ? `next ${unit}` : off === -1 ? `last ${unit}` : off > 0 ? `in ${n} ${unit}s` : `${n} ${unit}s ago`;
+  return (
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: S(2), paddingVertical: S(1), paddingLeft: S(3), paddingRight: S(1), borderRadius: R.card, borderCurve: 'continuous', backgroundColor: c.infoBg }}>
+      <Icon name="cal" size={16} color={c.info} />
+      <Txt kind="small" style={{ flex: 1, color: c.info }}>{`You’re looking at ${view === 'month' ? monthName(month) : range} (${rel})`}</Txt>
+      <Button kind="plain" small label={`Back to this ${unit}`} onPress={onBack} />
+    </View>
+  );
+}
+
+// an exam or an event in the list
+function ItemLine({ t, first, onPress }: { t: Task; first?: boolean; onPress?: () => void }) {
+  const { c } = useTheme();
+  const tone = t.exam ? c.bad : c.info;
+  return (
+    <Line first={first} onPress={onPress}>
+      <Txt kind="small" muted numberOfLines={1} adjustsFontSizeToFit style={{ width: 60, fontVariant: ['tabular-nums'] }}>{t.at ? fmtTime(t.at) : 'All day'}</Txt>
+      <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: tone }} />
+      <View style={{ flex: 1 }}>
+        <Txt kind="headline" numberOfLines={1}>{t.text}</Txt>
+        <Txt kind="small" muted numberOfLines={1}>{[t.exam ? 'Exam' : 'Event', t.end ? `until ${fmtTime(t.end)}` : '', t.venue].filter(Boolean).join(' · ')}</Txt>
+      </View>
+      <Chip small label={t.exam ? 'Exam' : 'Event'} tone={t.exam ? 'bad' : 'info'} />
+    </Line>
+  );
+}
+
+// under the month: its exams and events, so they're one tap from editing
+function MonthItems({ month, onEdit }: { month: string; onEdit: (t: Task) => void }) {
+  const planner = useStore((s) => s.planner);
+  const next = Planner.ymd(new Date(Planner.parse(month).getFullYear(), Planner.parse(month).getMonth() + 1, 1));
+  const list = (planner.tasks as Task[]).filter((t) => (t.exam || t.event) && t.due && t.due >= month && t.due < next).sort((a, b) => (a.due! + (a.at ?? '')).localeCompare(b.due! + (b.at ?? '')));
+  if (!list.length) return null;
+  return (
+    <View style={{ gap: S(1) }}>
+      <Head title="Exams and events this month" count={list.length} />
+      {list.map((t, i) => (
+        <Line key={t.id} first={!i} onPress={() => onEdit(t)}>
+          <Txt kind="small" muted style={{ width: 76 }}>{fmtDate(t.due!)}</Txt>
+          <Txt kind="headline" numberOfLines={1} style={{ flex: 1 }}>{t.text}</Txt>
+          <Chip small label={t.exam ? 'Exam' : 'Event'} tone={t.exam ? 'bad' : 'info'} />
+        </Line>
+      ))}
     </View>
   );
 }
@@ -134,7 +219,7 @@ function lanes(list: Occurrence[]) {
 }
 
 // Week grid: hours down the side, one column per day. On phones the columns scroll sideways.
-function WeekGrid({ header, byDay, onPick, picked, onSwipe }: { header: ReactNode; byDay: { d: string; list: Occurrence[] }[]; onPick: (o: Occurrence) => void; picked?: string; onSwipe: (dir: 1 | -1) => void }) {
+function WeekGrid({ header, byDay, onPick, picked, onSwipe, onItem }: { header: ReactNode; byDay: { d: string; list: Occurrence[]; items: Task[] }[]; onItem: (t: Task) => void; onPick: (o: Occurrence) => void; picked?: string; onSwipe: (dir: 1 | -1) => void }) {
   const { c } = useTheme();
   const { size } = useLayout();
   const mode = useStore((s) => s.settings.classLabel);
@@ -167,7 +252,7 @@ function WeekGrid({ header, byDay, onPick, picked, onSwipe }: { header: ReactNod
           <View>
             <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: c.line }}>
               <View style={{ width: gutter }} />
-              {shown.map(({ d }) => {
+              {shown.map(({ d, items }) => {
                 const dt = Planner.parse(d); const on = d === today;
                 return (
                   <View key={d} style={{ width: col, paddingVertical: S(2), paddingHorizontal: tight ? 0 : S(2), alignItems: tight ? 'center' : 'flex-start', borderLeftWidth: 1, borderColor: c.line }}>
@@ -175,6 +260,14 @@ function WeekGrid({ header, byDay, onPick, picked, onSwipe }: { header: ReactNod
                     <View style={{ alignSelf: tight ? 'center' : 'flex-start', paddingHorizontal: on ? 6 : 0, borderRadius: R.chip, backgroundColor: on ? c.accent : 'transparent' }}>
                       <Txt kind="headline" style={{ color: on ? '#fff' : c.text, fontVariant: ['tabular-nums'] }}>{dt.getDate()}</Txt>
                     </View>
+                    {/* the day's exams and events: their names when there's room, coloured bars when not */}
+                    {items.map((t) => (
+                      <Pressable key={t.id} accessibilityRole="button" accessibilityLabel={`${t.exam ? 'Exam' : 'Event'}: ${t.text}${t.at ? `, ${fmtTime(t.at)}` : ''}`} onPress={() => onItem(t)} hitSlop={4}
+                        style={{ alignSelf: 'stretch', marginTop: 3, borderRadius: 4, paddingHorizontal: tight ? 0 : 4, minHeight: tight ? 4 : undefined, backgroundColor: t.exam ? c.badBg : c.infoBg }}>
+                        {tight ? <View style={{ height: 4, borderRadius: 2, backgroundColor: t.exam ? c.bad : c.info }} />
+                          : <Txt kind="small" numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: t.exam ? c.bad : c.info }}>{t.text}</Txt>}
+                      </Pressable>
+                    ))}
                   </View>
                 );
               })}

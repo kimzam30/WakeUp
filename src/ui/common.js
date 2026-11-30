@@ -141,7 +141,7 @@ const CLASS_ICON = {
 const classSvg = (k) => svg(S16(CLASS_ICON[k]), '0 0 16 16', 'none');
 const emptyArt = (k) => `<div class="empty-art" aria-hidden="true">${btnSvg(k)}</div>`;
 const classIcon = (c) => (CLASS_ICON[c.icon] ? classSvg(c.icon) : `<span class="letter">${esc(classLabel(c).trim()[0]?.toUpperCase() || '?')}</span>`);
-const taskBadge = () => { const t = Planner.today(); return PL.tasks.filter((x) => ['overdue', 'today'].includes(Planner.bucket(x, t))).length; };
+const taskBadge = () => { const t = Planner.today(); return PL.tasks.filter((x) => !x.event && ['overdue', 'today'].includes(Planner.bucket(x, t))).length; };
 
 // ---------- accent colour: a preset from look-core.js, for light and dark ----------
 let ACCENT_ID = 'blue';

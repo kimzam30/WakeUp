@@ -73,6 +73,9 @@
       // an exam or test (v3): a task with a time and a place. The fields exist only on exams, so other tasks keep
       // their shape (and don't re-sync); older versions show an exam as a task due that day.
       ...(t.exam === true ? { exam: true, at: hm(t.at), venue: text(t.venue, 80) } : null),
+      // an event (v4): something on a day that isn't a to-do (club fair, briefing, a talk), shown in the timetable.
+      // Same rule as exams: the fields exist only on events; older versions show it as a task due that day.
+      ...(t.event === true && t.exam !== true ? { event: true, at: hm(t.at), end: hm(t.at) && hm(t.end) > hm(t.at) ? hm(t.end) : null, venue: text(t.venue, 80) } : null),
     })).filter((t) => t.text);
     return { semester, classes, changes, tasks };
   }

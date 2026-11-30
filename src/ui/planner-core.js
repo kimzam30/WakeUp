@@ -117,6 +117,11 @@
     return occurrencesOn(date, p).filter((o) => o.live && o.key !== skip && mins(o.start) < b && mins(o.end) > a);
   }
 
+  // Exams and events are dated things, not to-dos: they show in the timetable and on Today, not in task lists.
+  const isTodo = (t) => !t.exam && !t.event;
+  // the exams and events on `date`, by time (all-day first)
+  const dayItems = (date, p) => p.tasks.filter((t) => (t.exam || t.event) && t.due === date).sort((a, b) => (a.at || '').localeCompare(b.at || ''));
+
   // Task buckets for grouping and badges.
   function bucket(t, today) {
     if (t.done) return 'done';
@@ -135,5 +140,5 @@
   // Status chips for one-off changes: [label, tone]. One list for desktop and mobile.
   const STATUS = { cancelled: ['Cancelled', 'bad'], online: ['Online today', 'info'], moved: ['Moved', 'warn'], 'moved-in': ['Moved here', 'warn'], replacement: ['Replacement', 'good'] };
   const CLASS_COLORS = ['#2f6fde', '#7c5cd6', '#1f9d63', '#d0573a', '#c2410c', '#0f8a8a', '#b4417a', '#b7791f'];
-  return { STATUS, CLASS_COLORS, ymd, parse, addDays, mins, at, weekday, startOfWeek, daysBetween, inBreak, teaching, weekOf, occurrencesOn, upcoming, nextMeeting, venues, clashes, NOTE_TAGS, noteText, notesLine, bucket, today: () => ymd(new Date()), ICON_KEYS, classIconKey, classColor };
+  return { STATUS, CLASS_COLORS, ymd, parse, addDays, mins, at, weekday, startOfWeek, daysBetween, inBreak, teaching, weekOf, occurrencesOn, upcoming, nextMeeting, venues, clashes, NOTE_TAGS, noteText, notesLine, bucket, isTodo, dayItems, today: () => ymd(new Date()), ICON_KEYS, classIconKey, classColor };
 }));
