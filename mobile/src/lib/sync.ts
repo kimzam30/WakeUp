@@ -151,6 +151,13 @@ export function retryRefused() {
 
 // ---- Delete my cloud data: every row of yours on the server goes, then every device is signed out, so none
 // uploads half a copy. Each device keeps its own copy; signing in again uploads that device's copy in full.
+// "Suggest my university" (Settings → Apps): one row only you and the project owner can read
+export async function submitPreset(row: { name: string; data: unknown; note: string | null }) {
+  if (!getState().sync.signedIn) throw new Error('Sign in with Google first (Account and sync), so the suggestion can be checked.');
+  const { error } = await sb.from('wakeup_preset_submissions').insert(row);
+  if (error) throw new Error(/up to 5/.test(error.message) ? 'You can suggest up to 5 universities a day.' : 'The suggestion didn’t go through. Check your connection and try again.');
+}
+
 export async function deleteCloudData() {
   if (!user || expired) throw new Error('Sign in first, so WakeUp can reach your cloud data.');
   const myGen = ++gen; // stops a flush or first sync that's under way from uploading after the delete

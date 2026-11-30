@@ -5,6 +5,9 @@ appId: my.kimzam.wakeup
 - launchApp
 - tapOn: "Get started"
 - tapOn: "Use without an account"
+# Where do you study? MMU is already picked
+- assertVisible: "Where do you study?"
+- tapOn: "Continue"
 - tapOn: "Skip for now"
 - tapOn: "Add a class"
 - tapOn: "e.g. CSP1123"

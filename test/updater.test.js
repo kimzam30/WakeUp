@@ -106,3 +106,39 @@ test('a dev run never updates itself', () => {
   assert.equal(up.state().phase, 'unsupported');
   assert.equal(up.state().mode, 'dev');
 });
+
+test('a release lists the Linux packages and the Windows installer', () => {
+  const base = `${U.DOWNLOAD_PREFIX}v2.12.0/`;
+  const names = ['WakeUp-2.12.0-amd64.deb', 'WakeUp-2.12.0-x86_64.rpm', 'WakeUp-Setup-2.12.0.exe', 'WakeUp-2.12.0-linux-x64.tar.gz', 'SHA256SUMS'];
+  const rel = { tag_name: 'v2.12.0', assets: names.map((name) => ({ name, browser_download_url: base + name })) };
+  assert.equal(U.pick(rel, 'deb').name, names[0]);
+  assert.equal(U.pick(rel, 'rpm').name, names[1]);
+  assert.equal(U.pick(rel, 'nsis').name, names[2]);
+  assert.equal(U.pick(rel, 'tarball').name, names[3]);
+});
+
+test('a .deb or .rpm install only says a new version is out', async () => {
+  const app = { isPackaged: true, getVersion: () => '2.5.0', getPath: () => os.tmpdir() };
+  const up = createUpdater({ app, net: {}, log: () => {}, getSettings: () => ({}), onState: () => {}, exePath: '/opt/WakeUp/wakeup', platform: 'linux' });
+  assert.equal(up.state().mode, 'package');
+  assert.ok(['deb', 'rpm'].includes(up.state().pkg));
+  assert.equal(await up.install(), null, 'nothing to install by itself');
+});
+
+test('Windows: the installer is downloaded, checked and kept for the restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wakeup-win-'));
+  const name = 'WakeUp-Setup-2.6.0.exe'; const bytes = Buffer.from('MZ fake installer');
+  const base = `${U.DOWNLOAD_PREFIX}v2.6.0/`;
+  const sums = `${crypto.createHash('sha256').update(bytes).digest('hex')}  ${name}\n`;
+  const release = { tag_name: 'v2.6.0', assets: [name, 'SHA256SUMS', 'SHA256SUMS.sig'].map((n) => ({ name: n, browser_download_url: base + n })) };
+  const routes = { [U.LATEST]: () => Response.json(release), [base + name]: () => new Response(bytes), [`${base}SHA256SUMS`]: () => new Response(sums), [`${base}SHA256SUMS.sig`]: () => new Response(crypto.sign(null, Buffer.from(sums), keys.privateKey)) };
+  const net = { fetch: async (url) => (routes[url] ? routes[url]() : new Response('nope', { status: 404 })) };
+  const app = { isPackaged: true, getVersion: () => '2.5.0', getPath: () => dir };
+  const up = createUpdater({ app, net, log: () => {}, getSettings: () => ({}), onState: () => {}, exePath: 'C:\\Users\\x\\AppData\\Local\\Programs\\wakeup\\WakeUp.exe', platform: 'win32', signingKey: PUBLIC });
+  assert.equal(up.state().mode, 'win-nsis');
+  assert.equal((await up.check()).phase, 'available');
+  await up.install();
+  assert.equal(up.state().phase, 'ready');
+  assert.deepEqual(fs.readFileSync(path.join(dir, `wakeup-${name}`)), bytes);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

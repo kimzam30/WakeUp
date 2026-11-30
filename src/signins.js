@@ -29,7 +29,7 @@ module.exports = function createSignIns({ app, safeStorage, log, onLocked }) {
     fs.writeFileSync(FILE, safeStorage.encryptString(JSON.stringify({ v: 2, accounts })), { mode: 0o600 });
   };
   const ready = () => {
-    if (!strong()) throw new Error('WakeUp can’t keep a password safe here: this computer has no password store (keyring). Install and unlock GNOME Keyring or KWallet, then try again.');
+    if (!strong()) throw new Error('WakeUp can’t keep a password safe here: this computer has no password store (keyring). ' + (process.platform === 'linux' ? 'Install and unlock GNOME Keyring or KWallet, then try again.' : 'Try again after signing in to your computer again.'));
     const st = read(); if (st.locked) throw new Error(LOCKED);
     return st.accounts;
   };

@@ -4,6 +4,8 @@
 // How the app was installed decides what an update replaces:
 //   ~/.local/lib/wakeup (scripts/install.sh)  the tarball is unpacked next to it, then swapped in with two renames
 //   an AppImage                               the new AppImage replaces the file you started
+//   a .deb or .rpm package (/opt/WakeUp)      checks only: you update with the new package (it says how)
+//   the Windows installer (NSIS)              the new installer is checked, then runs silently when you restart
 //   anything else (npm start, a dev build)    no updates; it says how to update instead
 // Every file is checked against the release's SHA256SUMS, itself signed with WakeUp's release key, before anything is replaced. Nothing is replaced while the
 // app is running from it except by rename, so a failed update leaves the old version in place.
@@ -14,20 +16,23 @@ const fsp = fs.promises;
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const U = require('./shared/update-core.js');
 
 const CHECK_EVERY = 6 * 3600e3;
 const DEFAULT_LIB = path.join(os.homedir(), '.local', 'lib', 'wakeup');
 
 // `lib`, `exePath` and `signingKey` are for tests; the app uses the defaults.
-function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT_LIB, exePath = process.execPath, signingKey = U.SIGNING_KEY }) {
+function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT_LIB, exePath = process.execPath, signingKey = U.SIGNING_KEY, platform = process.platform }) {
   const exe = exePath;
   const appImage = process.env.APPIMAGE && fs.existsSync(process.env.APPIMAGE) ? process.env.APPIMAGE : null;
-  const mode = !app.isPackaged ? 'dev' : appImage ? 'appimage' : path.dirname(exe) === LIB ? 'installed' : 'other';
-  const kind = mode === 'appimage' ? 'appimage' : 'tarball';
+  const pkg = platform === 'linux' && /^\/(opt|usr)\//.test(exe) ? (fs.existsSync('/var/lib/dpkg/info/wakeup.list') ? 'deb' : 'rpm') : null;
+  const mode = !app.isPackaged ? 'dev' : platform === 'win32' ? (process.env.PORTABLE_EXECUTABLE_DIR ? 'other' : 'win-nsis')
+    : appImage ? 'appimage' : path.dirname(exe) === LIB ? 'installed' : pkg ? 'package' : 'other';
+  const kind = { appimage: 'appimage', package: pkg, 'win-nsis': 'nsis' }[mode] || 'tarball';
   const current = app.getVersion();
-  let st = { phase: mode === 'installed' || mode === 'appimage' ? 'idle' : 'unsupported', mode, current, latest: null, notes: '', page: null, progress: 0, error: null, checkedAt: null };
+  let installer = null; // Windows: the checked installer, run on restart
+  let st = { phase: ['installed', 'appimage', 'package', 'win-nsis'].includes(mode) ? 'idle' : 'unsupported', mode, pkg, current, latest: null, notes: '', page: null, progress: 0, error: null, checkedAt: null };
   let release = null; let etag = null; let cached = null; let busy = null; let timer = null; let abort = null;
   const set = (patch) => { st = { ...st, ...patch }; onState(st); };
   const temp = path.join(app.getPath('temp'), 'wakeup-update');
@@ -89,7 +94,7 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
   const run = (cmd, args) => new Promise((res, rej) => execFile(cmd, args, (e, _o, se) => (e ? rej(new Error(String(se || e.message).trim().slice(0, 200))) : res())));
 
   async function install() {
-    if (!release || busy) return busy;
+    if (!release || busy || mode === 'package') return busy; // a package updates through the package manager
     abort = new AbortController();
     busy = (async () => {
       const rel = release;
@@ -106,7 +111,9 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
         const got = await download(rel.url, file, rel.size);
         if (got !== want) throw new Error('The download was damaged, so it wasn’t installed. Try again.');
         set({ phase: 'installing', progress: 1 });
-        if (mode === 'installed') await swapInstall(file); else await swapAppImage(file);
+        if (mode === 'installed') await swapInstall(file);
+        else if (mode === 'win-nsis') { installer = path.join(app.getPath('temp'), `wakeup-${rel.name}`); await fsp.rm(installer, { force: true }); await fsp.rename(file, installer); }
+        else await swapAppImage(file);
         log('update installed', current, '->', rel.version);
         set({ phase: 'ready' });
       } catch (e) {
@@ -138,6 +145,10 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
 
   function restart() {
     if (st.phase !== 'ready') return;
+    if (mode === 'win-nsis' && installer) { // silent install over this copy, then it starts WakeUp again
+      spawn(installer, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+      app.quit(); return;
+    }
     app.relaunch(mode === 'appimage' ? { execPath: appImage, args: process.argv.slice(1) } : { args: process.argv.slice(1).filter((a) => a !== '--hidden') });
     app.quit(); // a normal quit, so the layout and sign-ins are saved first
   }

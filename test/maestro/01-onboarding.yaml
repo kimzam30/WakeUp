@@ -15,6 +15,16 @@ name: onboarding
 - assertVisible: "Wake up to your day."
 - tapOn: "Get started"
 - tapOn: "Use without an account"
+# Where do you study? (v4 Phase 7): MMU is picked; another university changes the words that follow
+- assertVisible: "Where do you study?"
+- assertVisible: "Multimedia University (MMU)"
+- takeScreenshot: shots/onb-02b-university
+- tapOn: "Another university"
+- tapOn: "Continue"
+- assertVisible: "When does this semester run?"
+- tapOn: "Back"
+- tapOn: "Multimedia University (MMU)"
+- tapOn: "Continue"
 - assertVisible: "When does this trimester run?"
 - tapOn: "e.g. Trimester 2530"
 - inputText: "Trimester 2610"

@@ -14,7 +14,7 @@ import { AppTile as Glyph } from '../../ui/AppTile';
 import { R, S, useTheme } from '../../ui/theme';
 import { allApps, baseOf, closeApp, closeSplit, closeTab, focusedApp, getState, newTab, openApp, openSplit, setSettings, setTabUrl, updateSplit, useStore, withTabs } from '../../lib/store';
 import type { WebApp } from '../../lib/types';
-import { SignIn } from '../../lib/shared';
+import { lmsName, presetOf } from '../../lib/presets';
 import { signInScript } from '../../lib/signins';
 import { isMeetingUrl, startScanScript, stopScanScript } from '../../lib/qr-scan';
 import { dismissToast, toast } from '../../ui/Toast';
@@ -208,7 +208,7 @@ export default function Apps() {
   );
 
   if (!apps.length) {
-    return <View style={{ flex: 1, paddingTop: insets.top, paddingBottom: bar, backgroundColor: c.bg }}><Empty icon="apps" title="No apps yet" body="Turn on Ebwise, Outlook or Teams, or add any website, in Settings." action={<Button label="Open Settings" onPress={() => router.push('/settings/apps')} />} /></View>;
+    return <View style={{ flex: 1, paddingTop: insets.top, paddingBottom: bar, backgroundColor: c.bg }}><Empty icon="apps" title="No apps yet" body={`Turn on ${lmsName(getState().settings)}, Outlook or Teams, or add any website, in Settings.`} action={<Button label="Open Settings" onPress={() => router.push('/settings/apps')} />} /></View>;
   }
 
   const ratio = split?.ratio ?? 0.5;
@@ -273,7 +273,7 @@ export default function Apps() {
         {!shown.length ? (
           <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: S(5), gap: S(4) }}>
             <Txt kind="display">Apps</Txt>
-            <Txt muted>{`Each app keeps its own place while you switch. Sign in to Microsoft once and Outlook, Calendar, Teams and Ebwise share it.${canSplit ? ' To see two at once, open one and tap Split.' : ''}`}</Txt>
+            <Txt muted>{`Each app keeps its own place while you switch. Sign in to Microsoft once and Outlook, Calendar, Teams and ${lmsName(getState().settings)} share it.${canSplit ? ' To see two at once, open one and tap Split.' : ''}`}</Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S(3) }}>
               {apps.map((a) => (
                 <Pressable key={a.id} accessibilityRole="button" accessibilityLabel={`Open ${a.name}`} onPress={() => openApp(a.id)}
@@ -330,12 +330,12 @@ function MenuRow({ icon, label, onPress, tint }: { icon: string; label: string; 
 }
 
 // A loaded web app. Memoised: switching apps, dragging the divider or another page loading doesn't re-render it.
-// Ebwise's login page has one button, "sign in with Microsoft". Press it for you (like the desktop does), at most
+// The learning site's login page (Ebwise at MMU) has one button, "sign in with Microsoft". Press it for you (like the desktop does), at most
 // once a minute and only on the bare page, so an error shown on it (?errors…) stays for you to read. Android web
 // views share cookies, so if you're signed in to Outlook or Teams the Microsoft step finishes by itself.
 const lastAutoSignIn: Record<string, number> = {};
 function autoSignIn(app: WebApp, url: string, view: ComponentRef<typeof WebView> | null) {
-  const base = baseOf(app.id); const sso = SignIn[base]; if (!sso || !view) return;
+  const sso = baseOf(app.id) === 'ebwise' ? presetOf(getState().settings).lms?.signIn : null; if (!sso || !view) return;
   let u: URL; try { u = new URL(url); } catch { return; }
   if (u.origin !== new URL(app.url).origin || u.pathname !== sso.page || u.search) return;
   if (Date.now() - (lastAutoSignIn[app.id] ?? 0) < 60e3) return;

@@ -1,7 +1,7 @@
 {
   "name": "wakeup",
   "version": "2.11.0",
-  "description": "Ebwise, Outlook, Teams, your timetable and tasks in one calm window",
+  "description": "Your learning site, Outlook, Teams, your timetable and tasks in one calm window",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
@@ -10,9 +10,13 @@
     "dist:appimage": "python3 scripts/make-icons.py && electron-builder --linux AppImage",
     "install-app": "bash scripts/install.sh",
     "test": "node --test test/*.test.js",
-    "e2e": "node --test --test-concurrency=1 test/e2e/*.e2e.js"
+    "e2e": "node --test --test-concurrency=1 test/e2e/*.e2e.js",
+    "dist:packages": "python3 scripts/make-icons.py && electron-builder --linux AppImage deb rpm"
   },
-  "author": "kimzam",
+  "author": {
+    "name": "kimzam30",
+    "email": "199066678+kimzam30@users.noreply.github.com"
+  },
   "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "electron": "^45.3.3",
@@ -44,11 +48,12 @@
       "desktop": {
         "entry": {
           "Name": "WakeUp",
-          "Comment": "Ebwise, Outlook, Teams, your timetable and tasks in one window",
+          "Comment": "Your learning site, Outlook, Teams, your timetable and tasks in one window",
           "StartupWMClass": "wakeup",
           "Keywords": "mail;teams;outlook;calendar;todo;ebwise;mmu;timetable;tasks;"
         }
-      }
+      },
+      "maintainer": "kimzam30 <199066678+kimzam30@users.noreply.github.com>"
     },
     "electronLanguages": [
       "en-US"
@@ -60,11 +65,32 @@
     "asarUnpack": [
       "src/qr-worker.js",
       "node_modules/jsqr/**"
-    ]
+    ],
+    "deb": {
+      "artifactName": "WakeUp-${version}-amd64.${ext}",
+      "packageCategory": "office"
+    },
+    "rpm": {
+      "artifactName": "WakeUp-${version}-x86_64.${ext}"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icons/256x256.png"
+    },
+    "nsis": {
+      "artifactName": "WakeUp-Setup-${version}.${ext}",
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
   },
   "desktopName": "wakeup.desktop",
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
     "jsqr": "^1.4.0"
-  }
+  },
+  "homepage": "https://github.com/kimzam30/WakeUp"
 }

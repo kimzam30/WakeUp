@@ -10,6 +10,7 @@ import { Icon } from '../ui/Icon';
 import { CLASS_COLORS, R, S, useTheme } from '../ui/theme';
 import { Planner, Schema } from '../lib/shared';
 import { getState, setPlanner, useStore } from '../lib/store';
+import { lmsName } from '../lib/presets';
 import { DAYS, classLabel } from '../lib/format';
 import type { ClassItem, Session } from '../lib/types';
 
@@ -39,6 +40,7 @@ export default function ClassEditor() {
   });
   useEffect(() => { if (leave && saved) nav.dispatch(leave); }, [leave, saved, nav]);
   const mode = useStore((s) => s.settings.classLabel);
+  const lms = useStore((s) => lmsName(s.settings));
   const set = (p: Partial<ClassItem>) => { setD({ ...d, ...p }); setError(''); };
   const setS = (i: number, p: Partial<Session>) => set({ sessions: d.sessions.map((s, j) => (j === i ? { ...s, ...p } : s)) });
 
@@ -47,7 +49,7 @@ export default function ClassEditor() {
     const bad = d.sessions.find((s) => s.end <= s.start);
     if (bad) { setError('Each session has to end after it starts.'); return; }
     const course = (d.course ?? '').trim(); const notes = (d.notes ?? '').trim();
-    if (course && !/^https:\/\/\S+$/i.test(course)) { setError('The Ebwise link has to start with https://'); return; }
+    if (course && !/^https:\/\/\S+$/i.test(course)) { setError(`The ${lms} link has to start with https://`); return; }
     const { course: _c, notes: _n, ...rest } = d; // empty ones aren't kept
     const clean = { ...rest, code: d.code.trim(), name: d.name.trim() || d.code.trim(), ...(course ? { course } : null), ...(notes ? { notes } : null) };
     setPlanner((p) => ({ classes: existing ? p.classes.map((k) => (k.id === d.id ? clean : k)) : [...p.classes, clean] }));
@@ -77,7 +79,7 @@ export default function ClassEditor() {
             <Field label="Code" value={d.code} onChangeText={(code) => set({ code })} placeholder="e.g. CSP1123" maxLength={20} autoCapitalize="characters" autoFocus={!existing} />
             <Field label="Name" value={d.name} onChangeText={(name) => set({ name })} placeholder="e.g. Mini IT Project" maxLength={80} style={{ flexBasis: 220 }} />
           </View>
-          <Field label="Ebwise course (optional)" value={d.course ?? ''} onChangeText={(course) => set({ course })} placeholder="Paste the course page's link" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={2000} />
+          <Field label={`${lms} course (optional)`} value={d.course ?? ''} onChangeText={(course) => set({ course })} placeholder="Paste the course page's link" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={2000} />
           <View style={{ gap: S(2) }}>
             <Txt kind="small" muted>Colour</Txt>
             <View style={{ flexDirection: 'row', gap: S(2), flexWrap: 'wrap' }}>

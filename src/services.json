@@ -1,18 +1,5 @@
 [
   {
-    "id": "ebwise",
-    "name": "Ebwise",
-    "url": "https://ebwise.mmu.edu.my/my/courses.php",
-    "partition": "persist:ebwise",
-    "color": "#e8590c",
-    "media": false,
-    "signIn": {
-      "page": "/login/index.php",
-      "click": "a[href*=\"/auth/oidc/\"]",
-      "docs": "/pluginfile.php"
-    }
-  },
-  {
     "id": "timetable",
     "name": "Timetable",
     "kind": "local",

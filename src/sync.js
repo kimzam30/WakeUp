@@ -412,7 +412,15 @@ function createSync(o) {
     if (session?.user && (ev === 'TOKEN_REFRESHED' || ev === 'SIGNED_IN')) { user = session.user; if (expired && session.user.id === sy.owner) { expired = false; catchUp(); } }
   });
 
+  // "Suggest my university" (Settings → Apps): one row only you and the project owner can read
+  async function submitPreset(row) {
+    if (!user) throw new Error('Sign in with Google first (Settings → General → Sync), so the suggestion can be checked.');
+    const { error: e } = await sb.from('wakeup_preset_submissions').insert(row);
+    if (e) throw new Error(/up to 5/.test(e.message) ? 'You can suggest up to 5 universities a day.' : kindOf(e) === 'offline' ? 'You seem to be offline. Try again when you’re connected.' : 'The suggestion didn’t go through. Try again later.');
+  }
+
   return {
+    submitPreset,
     start, signIn, signOut, deleteCloudData, retryRefused, syncNow: () => { if (expired) return Promise.resolve(); return flush(); }, status, plannerChanged, settingsChanged,
     cancelSignIn: () => { cancelSignIn?.(); return status(); },
     onShow: catchUp,
