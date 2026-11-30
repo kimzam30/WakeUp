@@ -219,8 +219,11 @@ function sectionHtml(tab) {
         + row('Import a timetable', 'Replaces your classes with the ones in the file. Your tasks are kept, and any tasks in the file are added.', '<button class="btn small" data-act="tt-import">Import…</button>'));
   }
   if (tab === 'performance') {
+    const small = META.memoryGB && META.memoryGB <= 8;
     return group('Memory',
-      row('Pause hidden apps to save memory', 'An app you can’t see is paused after this long. It opens again where you left off. Apps set to “Keep running” are never paused.',
+      row('Low-memory mode', `For computers with 8 GB of memory or less${META.memoryGB ? ` (this one has ${META.memoryGB} GB)` : ''}. Hidden apps pause after 5 minutes, Outlook and Teams pause too, so their notifications wait until you open them, and each app keeps up to 3 tabs.${small && !S.lowMemory ? ' <strong>Recommended here.</strong>' : ''}`,
+        sw('lowMemory', S.lowMemory, 'Low-memory mode'))
+      + row('Pause hidden apps to save memory', 'An app you can’t see is paused after this long. It opens again where you left off. Apps set to “Keep running” are never paused.',
         sel('sleepMinutes', S.sleepMinutes, [[0, 'Never'], [5, '5 minutes'], [10, '10 minutes'], [30, '30 minutes'], [60, '1 hour']], 'Pause hidden apps after'))
       + row('Also pause apps when WakeUp is minimised', 'Counts the time while WakeUp is minimised or in the tray, too.', sw('sleepWhenHidden', S.sleepWhenHidden, 'Also pause apps when WakeUp is minimised', !S.sleepMinutes))
       + row('One Outlook for Mail and Calendar', 'Hides the separate Calendar app. Use the calendar button inside Outlook instead. WakeUp uses about 200 MB less memory.', sw('outlookOne', S.hidden.includes('calendar'), 'One Outlook for Mail and Calendar')));

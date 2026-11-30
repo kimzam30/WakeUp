@@ -122,6 +122,13 @@ const Look = require('./ui/look-core.js');
 let SERVICES = []; let byId = {};
 let FILES = []; // open documents and screenshots: [{id, name, src, partition, from, ts}]
 const MAX_TABS = 8; // tabs per app pane
+// Low-memory mode (Settings → Performance, this computer only; v4 Phase 5): for 8 GB machines and smaller.
+// Hidden apps pause after 5 minutes at most, even while WakeUp is minimised; Outlook and Teams pause too instead of
+// running in the background; each app keeps up to 3 tabs.
+const lowMem = () => !!state.settings.lowMemory;
+const keepsRunning = (id) => !lowMem() && !!byId[id]?.keepAlive;
+const tabCap = () => (lowMem() ? 3 : MAX_TABS);
+const sleepAfter = () => (lowMem() ? Math.min(state.settings.sleepMinutes || 5, 5) : state.settings.sleepMinutes);
 const valid = (id) => typeof id === 'string' && Object.hasOwn(byId, id) && !byId[id].hidden;
 // Camera/mic/screen only for services flagged "media" in services.json (Teams).
 const MEDIA_HOSTS = [...new Set(BUILTIN.filter((s) => s.media && s.url).flatMap((s) => [new URL(s.url).hostname, ...(s.mediaHosts || [])]))];
@@ -168,7 +175,7 @@ const isLocal = (id) => byId[id]?.kind === 'local';
 // ---- settings (validated on load and on every change, so a bad value can never crash the app)
 const settingsDefaults = () => ({
   launch: 'last', startHidden: false, onClose: 'tray',
-  sleepMinutes: 10, sleepWhenHidden: true,
+  sleepMinutes: 10, sleepWhenHidden: true, lowMemory: false,
   hidden: ['todo'], order: [], notify: {}, keepAlive: {},
   downloadDir: '', askDownload: false, openDownload: false, notifyDownload: true,
   externalLinks: 'browser', docLinks: 'beside',
@@ -211,6 +218,7 @@ function cleanSettings(raw, legacy = {}) {
     onClose: oneOf(r.onClose, ['tray', 'minimize', 'quit'], legacy.closeToTray === false ? 'quit' : d.onClose),
     sleepMinutes: Math.round(num(r.sleepMinutes ?? legacy.sleepMinutes, 0, 1440, d.sleepMinutes)),
     sleepWhenHidden: bool(r.sleepWhenHidden, d.sleepWhenHidden),
+    lowMemory: bool(r.lowMemory, d.lowMemory),
     hidden: idList(r.hidden ?? d.hidden).slice(0, ids.length - 1), // at least one app stays visible
     order: idList(r.order),
     notify: idMap(r.notify),
@@ -932,7 +940,7 @@ function newTab(id, url = '', { focus = true } = {}) {
   if (!valid(id) || byId[id]?.kind !== 'web') return false;
   const p = pane(id);
   if (!p.tabs) p.tabs = [{ view: null, url: null, title: '' }];
-  if (p.tabs.length >= MAX_TABS) { send('notice', { id: `tabs-${id}`, kind: 'info', title: `${byId[id].name} has ${MAX_TABS} tabs`, detail: 'Close one to open another.' }); return false; }
+  if (p.tabs.length >= tabCap()) { send('notice', { id: `tabs-${id}`, kind: 'info', title: `${byId[id].name} has ${tabCap()} tabs`, detail: lowMem() ? 'Close one to open another. Low-memory mode keeps 3 per app.' : 'Close one to open another.' }); return false; }
   const at = p.tab + 1;
   p.tabs.splice(at, 0, { view: null, url: url || byId[id].url, title: '' });
   if (focus) switchTab(id, at, { force: true }); else sendTabs(id);
@@ -1158,11 +1166,11 @@ function closePane(id) {
 // ---- sleep: unload panes that have been out of sight for a while (frees RAM). keepAlive services never sleep.
 const windowShown = () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
 function markHiddenWindow() { // the whole window is in the tray or minimised: every docked pane is out of sight
-  if (!state.settings.sleepWhenHidden) return;
+  if (!state.settings.sleepWhenHidden && !lowMem()) return;
   for (const p of panes.values()) if (p.view && !p.popWin) p.hiddenSince ??= Date.now();
 }
 setInterval(() => {
-  const mins = state.settings.sleepMinutes;
+  const mins = sleepAfter();
   if (!mins) return;
   if (!windowShown()) markHiddenWindow(); // minimise state can lag behind its event on Wayland
   const cutoff = Date.now() - mins * 60e3;
@@ -1173,7 +1181,7 @@ setInterval(() => {
     }
   }
   for (const [id, p] of panes) {
-    if (!p.view || p.popWin || byId[id]?.keepAlive || !p.hiddenSince || p.hiddenSince > cutoff) continue;
+    if (!p.view || p.popWin || keepsRunning(id) || !p.hiddenSince || p.hiddenSince > cutoff) continue;
     if (p.view.webContents.isCurrentlyAudible()) continue;
     p.url = p.view.webContents.getURL() || p.url;
     destroyView(p);
@@ -1438,6 +1446,7 @@ function fitOnScreen(b) {
 const settingsPayload = () => ({
   settings: state.settings, services: SERVICES, autostart: autostartOn(), version: app.getVersion(),
   defaultDownloadDir: app.getPath('downloads'), defaultShotDir: path.join(app.getPath('pictures'), 'Screenshots'),
+  memoryGB: Math.round(require('node:os').totalmem() / 1024 ** 3),
   layout: { mode: state.mode, tile: state.tile, free: state.free, alive: state.alive, popped: state.popped, focused: state.focused, zoomed: state.zoomed, splits: state.splits },
 });
 function applySettings(patch, { fromCloud = false } = {}) {
@@ -1487,7 +1496,7 @@ function createWindow() {
     if (!hidden) win.show();
     // Background apps you keep running (Mail, Teams) start after the window is up, so the first paint isn't waiting on them.
     setTimeout(() => {
-      for (const id of state.alive) if (byId[id]?.keepAlive && !state.popped.includes(id) && !panes.get(id)?.view) wake(id);
+      for (const id of state.alive) if (keepsRunning(id) && !state.popped.includes(id) && !panes.get(id)?.view) wake(id);
     }, 3000);
   });
   win.webContents.on('before-input-event', (e, input) => { if (handleShortcut(input)) e.preventDefault(); });
@@ -1800,6 +1809,33 @@ async function saveShot(img) {
   state.shots = [shot, ...state.shots].slice(0, 10); saveState();
   return { ...shot, copied, thumb: img.resize({ width: Math.min(560, img.getSize().width) }).toDataURL() };
 }
+// The shell's capture with each web view's capture painted where it sits (sizes in CSS pixels), at the screen's own
+// scale. Bottom corners are rounded like the panes. null when the pixel sizes don't add up (then the page composes).
+function composite(shellImg, parts) {
+  try {
+    const sf = shellImg.getScaleFactors?.()[0] || 1;
+    const { width: W, height: H } = shellImg.getSize(sf);
+    const out = Buffer.from(shellImg.toBitmap({ scaleFactor: sf }));
+    if (out.length !== W * H * 4) return null;
+    const css = win.getContentBounds().width; const k = css ? W / css : sf;
+    for (const v of parts) {
+      const x0 = Math.round(v.x * k); const y0 = Math.round(v.y * k);
+      const w = Math.min(Math.round(v.width * k), W - x0); const h = Math.min(Math.round(v.height * k), H - y0);
+      if (w < 1 || h < 1 || x0 < 0 || y0 < 0) continue;
+      let img = v.img; const vsf = img.getScaleFactors?.()[0] || 1; let sz = img.getSize(vsf);
+      if (sz.width !== w || sz.height !== h) { img = img.resize({ width: w, height: h, quality: 'good' }); sz = img.getSize(img.getScaleFactors?.()[0] || 1); }
+      const bmp = img.toBitmap({ scaleFactor: img.getScaleFactors?.()[0] || 1 });
+      if (sz.width !== w || sz.height !== h || bmp.length !== w * h * 4) return null;
+      const rad = Math.round(8 * k);
+      for (let y = 0; y < h; y++) {
+        const fromBottom = h - 1 - y; // round the two bottom corners
+        const cut = fromBottom < rad ? Math.ceil(rad - Math.sqrt(rad * rad - (rad - fromBottom - 0.5) ** 2)) : 0;
+        bmp.copy(out, ((y0 + y) * W + x0 + cut) * 4, (y * w + cut) * 4, (y * w + w - cut) * 4);
+      }
+    }
+    return nativeImage.createFromBitmap(out, { width: W, height: H, scaleFactor: sf });
+  } catch (e) { log('composing screenshot failed', e); return null; }
+}
 const rectOk = (r) => isObj(r) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k])) && r.width >= 1 && r.height >= 1;
 // Attendance QR (v3, A6): look for a QR code on a meeting pane's screen (a shared slide in Teams or Meet).
 // One capture per call; the decoding runs in a worker thread (src/qr-worker.js). Only WakeUp's own windows can ask.
@@ -1837,17 +1873,20 @@ ipcMain.handle('capture', async (e, { kind, id, rect } = {}) => {
       if (isLocal(id) && rectOk(rect)) return { shot: await saveShot(await win.webContents.capturePage(Object.fromEntries(Object.entries(rect).map(([k, v]) => [k, Math.round(v)])))) };
       return { error: 'Open an app first.' };
     }
-    // everything: the shell plus each visible web view; the shell puts them together on a canvas
+    // everything: the shell plus each visible web view. Put together here, pixel rows straight into one bitmap, so no
+    // multi-megabyte data URLs travel to the page and back (v4 Phase 5). An area pick still needs the picture in the
+    // page, and anything unexpected about the pixel sizes falls back to the page's canvas.
     const shell = await win.webContents.capturePage();
-    const views = [];
+    const parts = [];
     if (!covered) {
       for (const vid of lastBounds.order) {
         const p = panes.get(vid); const r = lastBounds.rects[vid];
         if (!p?.view || p.popWin || !r || !state.alive.includes(vid)) continue;
-        views.push({ url: (await p.view.webContents.capturePage()).toDataURL(), x: r.x, y: r.y, width: r.width, height: r.height });
+        parts.push({ img: await p.view.webContents.capturePage(), x: r.x, y: r.y, width: r.width, height: r.height });
       }
     }
-    return { compose: { shell: shell.toDataURL(), views } };
+    if (kind === 'all') { const img = composite(shell, parts); if (img) return { shot: await saveShot(img) }; }
+    return { compose: { shell: shell.toDataURL(), views: parts.map(({ img, ...r }) => ({ url: img.toDataURL(), ...r })) } };
   } catch (e) { log('screenshot failed', e); return { error: 'The screenshot didn’t work. Try again.' }; }
 });
 ipcMain.handle('save-shot', async (e, dataUrl) => {

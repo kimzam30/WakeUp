@@ -173,6 +173,7 @@ Open with `Ctrl+,`, the sliders icon in the sidebar, or **Settings…** in the t
 | | Weeks start on Monday or Sunday | Monday |
 | | Export / import timetable | |
 | Performance | Pause hidden apps to save memory: never / 5 / 10 / 30 / 60 minutes | 10 minutes |
+| Performance | Low-memory mode: hidden apps pause after 5 minutes, Outlook and Teams pause too, 3 tabs per app (this computer only) | Off |
 | | Count time hidden in the tray | on |
 | | One Outlook for Mail and Calendar (saves about 200 MB) | off |
 | Downloads & screenshots | Download folder | `~/Downloads` |
