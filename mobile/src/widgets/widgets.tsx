@@ -109,7 +109,7 @@ export function DueToday({ width, height, dark, now }: Size & { dark: boolean })
   const p = dark ? DARK : LIGHT;
   const { planner, settings } = getState();
   const today = Planner.ymd(new Date(now));
-  const due = planner.tasks.filter((t) => !t.done && !t.exam && t.due && t.due <= today).sort((a, b) => (a.due! < b.due! ? -1 : 1));
+  const due = planner.tasks.filter((t) => !t.done && !t.exam && !t.event && t.due && t.due <= today).sort((a, b) => (a.due! < b.due! ? -1 : 1));
   const P = pad(width);
   const fit = Math.max(1, Math.floor((height - P * 2 - 28 - 4) / ROW));
   const wide = width >= 240;
@@ -171,7 +171,7 @@ export function TodayTimeline({ width, height, dark, now }: Size & { dark: boole
   const nowMin = d.getHours() * 60 + d.getMinutes();
   const all = Planner.occurrencesOn(today, planner).filter((o) => o.live).sort((a, b) => Planner.mins(a.start) - Planner.mins(b.start));
   const left = all.filter((o) => Planner.mins(o.end) > nowMin); // classes that haven't ended
-  const due = planner.tasks.filter((t) => !t.done && !t.exam && t.due && t.due <= today).sort((a, b) => (a.due! < b.due! ? -1 : 1));
+  const due = planner.tasks.filter((t) => !t.done && !t.exam && !t.event && t.due && t.due <= today).sort((a, b) => (a.due! < b.due! ? -1 : 1));
   const exam = planner.tasks.filter((t) => t.exam && !t.done && t.due && t.due >= today).sort((a, b) => ((a.due! + (a.at ?? '')) < (b.due! + (b.at ?? '')) ? -1 : 1))[0];
   const P = pad(width);
   const week = Planner.weekOf(today, planner.semester, settings.weekStart);
@@ -342,7 +342,7 @@ export function CoverScreen({ width, height, now }: Size & { dark: boolean }) {
   const { planner, settings } = getState();
   const [next] = Planner.upcoming(planner, new Date(now), 7);
   const today = Planner.ymd(new Date(now));
-  const due = planner.tasks.filter((t) => !t.done && !t.exam && t.due && t.due <= today).sort((a, b) => (a.due! < b.due! ? -1 : 1));
+  const due = planner.tasks.filter((t) => !t.done && !t.exam && !t.event && t.due && t.due <= today).sort((a, b) => (a.due! < b.due! ? -1 : 1));
   const root = { height: 'match_parent' as const, width: 'match_parent' as const, backgroundColor: bg, padding: 20, flexDirection: 'column' as const };
   if (!next) {
     return (

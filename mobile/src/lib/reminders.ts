@@ -96,7 +96,7 @@ function plan(p: PlannerData, s: Settings, now = Date.now()): Plan[] {
   }
   if (s.taskReminder && s.notify.tasks !== false) {
     const today = Planner.ymd(new Date(now));
-    const open = p.tasks.filter((t) => !t.done && t.due);
+    const open = p.tasks.filter((t) => !t.done && !t.event && t.due);
     for (let i = 0; i < DAYS; i++) {
       const day = Planner.addDays(today, i);
       const due = open.filter((t) => t.due === day);

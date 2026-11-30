@@ -37,7 +37,7 @@ export default function ClassPage() {
   const cls = planner.classes.find((k) => k.id === id);
   const [now] = useState(() => Date.now());
   const next = useMemo(() => (cls ? Planner.upcoming(planner, new Date(now), 28).find((o) => o.classId === cls.id) : undefined), [planner, cls, now]);
-  const due = useMemo(() => planner.tasks.filter((t) => t.classId === id && !t.done)
+  const due = useMemo(() => planner.tasks.filter((t) => t.classId === id && !t.done && !t.event)
     .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || Number(!!b.exam) - Number(!!a.exam)), [planner.tasks, id]);
   const week = weekStats().byClass.find(([k]) => k === id)?.[1];
   const [draft, setDraft] = useState('');

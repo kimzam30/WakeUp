@@ -17,7 +17,7 @@ export function ClassTasks({ cls }: { cls: ClassItem }) {
   const planner = useStore((s) => s.planner);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [draft, setDraft] = useState('');
-  const open = useMemo(() => planner.tasks.filter((t) => t.classId === cls.id && !t.done).sort((a, b) => ((a.due ?? '9') < (b.due ?? '9') ? -1 : 1)), [planner.tasks, cls.id]);
+  const open = useMemo(() => planner.tasks.filter((t) => t.classId === cls.id && !t.done && !t.event).sort((a, b) => ((a.due ?? '9') < (b.due ?? '9') ? -1 : 1)), [planner.tasks, cls.id]);
   const next = useMemo(() => Planner.nextMeeting(planner, cls.id, today), [planner, cls.id, today]);
   const add = () => {
     const text = draft.trim(); if (!text) return;

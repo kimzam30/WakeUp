@@ -41,7 +41,7 @@ export function ClassNotes({ o }: { o: Occurrence }) {
   const remove = (id: string) => setPlanner((p) => ({ changes: p.changes.filter((x) => x.id !== id) }));
   return (
     <View style={{ gap: S(2), marginBottom: S(2) }}>
-      <Txt kind="small" muted>In this class</Txt>
+      <Txt kind="small" muted>Quizzes, tests and notes for this class</Txt>
       {(o.notes ?? []).map((n) => (
         <View key={n.id} style={{ flexDirection: 'row', alignItems: 'center', gap: S(2), minHeight: 40 }}>
           <Chip label={Planner.NOTE_TAGS[n.tag ?? 'other'][0]} tone={Planner.NOTE_TAGS[n.tag ?? 'other'][1] || undefined} />

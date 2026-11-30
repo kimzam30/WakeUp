@@ -39,12 +39,12 @@ export default function Today() {
   // the next two classes only change when the minute does or the timetable does
   const [next, then] = useMemo(() => Planner.upcoming(planner, new Date(nowMs), 7), [planner, nowMs]);
   const isNow = !!next && next.startsAt <= nowMs;
-  const classTasks = next ? planner.tasks.filter((t) => t.classId === next.classId && !t.done).length : 0;
+  const classTasks = next ? planner.tasks.filter((t) => t.classId === next.classId && !t.done && !t.event).length : 0;
   const todays = Planner.occurrencesOn(today, planner);
-  const due = planner.tasks.filter((t) => !t.done && !t.exam && t.due && t.due <= today).sort((a, b) => (a.due! < b.due! ? -1 : 1));
-  const soon = planner.tasks.filter((t) => !t.done && !t.exam && t.due && t.due > today && t.due <= Planner.addDays(today, 7)).sort((a, b) => (a.due! < b.due! ? -1 : 1));
+  const due = planner.tasks.filter((t) => !t.done && !t.exam && !t.event && t.due && t.due <= today).sort((a, b) => (a.due! < b.due! ? -1 : 1));
+  const soon = planner.tasks.filter((t) => !t.done && !t.exam && !t.event && t.due && t.due > today && t.due <= Planner.addDays(today, 7)).sort((a, b) => (a.due! < b.due! ? -1 : 1));
   // exams and tests in the next 60 days, soonest first, with a countdown
-  const exams = planner.tasks.filter((t) => t.exam && !t.done && t.due && t.due >= today && t.due <= Planner.addDays(today, 60)).sort((a, b) => ((a.due! + (a.at ?? '')) < (b.due! + (b.at ?? '')) ? -1 : 1));
+  const exams = planner.tasks.filter((t) => (t.exam || t.event) && !t.done && t.due && t.due >= today && t.due <= Planner.addDays(today, t.exam ? 60 : 7)).sort((a, b) => ((a.due! + (a.at ?? '')) < (b.due! + (b.at ?? '')) ? -1 : 1));
   const cover = size === 'cover';
   const weekText = week?.week ? `Week ${week.week}${week.break ? ` · ${week.break}` : ''}` : week?.before ? `Semester starts in ${week.days} day${week.days === 1 ? '' : 's'}` : week?.after ? 'Semester finished' : '';
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -208,15 +208,16 @@ function ExamCard({ t, today }: { t: Task; today: string }) {
   const cls = useStore((s) => (t.classId ? s.planner.classes.find((k) => k.id === t.classId) : undefined));
   const mode = useStore((s) => s.settings.classLabel);
   const days = Math.round((Date.parse(t.due!) - Date.parse(today)) / 864e5);
+  const soon = days <= 3 && !!t.exam; // events don't count down in amber
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${t.text}, ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}`} onPress={() => router.navigate('/tasks')}
-      style={({ pressed }) => ({ width: 168, padding: S(4), gap: S(2), borderRadius: R.card, borderCurve: 'continuous', borderWidth: 1, borderColor: days <= 3 ? c.warn : c.line, backgroundColor: pressed ? c.hover : c.bg, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${t.text}, ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}`} onPress={() => router.navigate(t.event ? '/timetable' : '/tasks')}
+      style={({ pressed }) => ({ width: 168, padding: S(4), gap: S(2), borderRadius: R.card, borderCurve: 'continuous', borderWidth: 1, borderColor: soon ? c.warn : c.line, backgroundColor: pressed ? c.hover : c.bg, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-        <Txt kind="display" style={{ fontVariant: ['tabular-nums'], color: days <= 3 ? c.warn : c.text }}>{days === 0 ? 'Today' : String(days)}</Txt>
+        <Txt kind="display" style={{ fontVariant: ['tabular-nums'], color: soon ? c.warn : c.text }}>{days === 0 ? 'Today' : String(days)}</Txt>
         {days ? <Txt kind="small" muted>{days === 1 ? 'day' : 'days'}</Txt> : null}
       </View>
       <Txt kind="headline" numberOfLines={2}>{t.text}</Txt>
-      <Txt kind="small" muted numberOfLines={1}>{[fmtDate(t.due!), t.at ? fmtTime(t.at) : '', t.venue].filter(Boolean).join(' · ')}</Txt>
+      <Txt kind="small" muted numberOfLines={1}>{[fmtDate(t.due!), t.at ? `${fmtTime(t.at)}${t.end ? `–${fmtTime(t.end)}` : ''}` : '', t.venue].filter(Boolean).join(' · ')}</Txt>
       {cls ? <ClassTag color={cls.color} label={classLabel(cls, mode)} /> : null}
     </Pressable>
   );

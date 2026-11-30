@@ -39,12 +39,12 @@ export default function Tasks() {
   const byId = useMemo(() => new Map(classes.map((k) => [k.id, k])), [classes]);
 
   const { groups, done } = useMemo(() => {
-    const open = tasks.filter((t) => !t.done);
+    const open = tasks.filter((t) => !t.done && !t.event); // events live in the timetable
     const g = GROUPS.map(([k, title]) => ({
       k, title,
       list: open.filter((t) => Planner.bucket(t, today) === k).sort((a, b) => ((a.due ?? '') < (b.due ?? '') ? -1 : (a.due ?? '') > (b.due ?? '') ? 1 : b.created - a.created)),
     })).filter((x) => x.list.length);
-    return { groups: g, done: tasks.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0)) };
+    return { groups: g, done: tasks.filter((t) => t.done && !t.event).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0)) };
   }, [tasks, today]);
 
   const toggle = toggleTask;

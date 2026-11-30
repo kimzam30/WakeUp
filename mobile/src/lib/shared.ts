@@ -1,6 +1,6 @@
 // The planner logic the desktop app uses, loaded from the repo so both apps behave the same.
 /* eslint-disable @typescript-eslint/no-require-imports */
-import type { Planner as PlannerData } from './types';
+import type { Planner as PlannerData, Task } from './types';
 
 type Occurrence = import('./types').Occurrence;
 export const Planner: {
@@ -11,6 +11,8 @@ export const Planner: {
   occurrencesOn: (date: string, p: PlannerData) => Occurrence[];
   upcoming: (p: PlannerData, from?: Date, days?: number) => (Occurrence & { startsAt: number; endsAt: number })[];
   bucket: (t: { done: boolean; due: string | null }, today: string) => 'done' | 'someday' | 'overdue' | 'today' | 'upcoming';
+  isTodo: (t: Task) => boolean;
+  dayItems: (date: string, p: PlannerData) => Task[];
   nextMeeting: (p: PlannerData, classId: string, from: string, days?: number) => string | null;
   venues: (p: PlannerData) => string[];
   NOTE_TAGS: Record<import('./types').NoteTag, [string, '' | 'bad' | 'info' | 'warn' | 'good']>;

@@ -218,3 +218,55 @@ test('today: a task added on Today lands in Tasks; the nickname prompt saves or 
     assert.deepEqual(w.errors, []);
   } finally { await w.close(); }
 });
+
+test('timetable: Add puts a quiz, an event and an exam on a day; Month shows them; the banner says when you scroll away', async () => {
+  const w = await launch({ width: 1280, height: 800 });
+  try {
+    const p = w.page; const T = PANE('Timetable');
+    await addClass(p);
+    const today = await p.evaluate(() => Planner.today());
+    // a quiz in today's class: the day and the class are picked already
+    await p.click(`${T} [data-act=add]`);
+    await p.click('#popover [data-pick=quiz]');
+    await p.waitForSelector(`${DLG}[aria-label="Add a quiz or test"]`);
+    assert.equal(await p.getAttribute(`${DLG} [data-act=add-occ]`, 'aria-checked'), 'true');
+    await p.fill(`${DLG} [data-f=note]`, 'chapters 1–3');
+    await p.click(`${DLG} button[type=submit]`);
+    await p.waitForFunction(() => hub.planner().then((pl) => pl.changes.some((x) => x.type === 'note' && x.tag === 'quiz' && x.note === 'chapters 1–3')));
+    // an event: not a to-do, so Tasks doesn't count it
+    await p.click(`${T} [data-act=add]`);
+    await p.click('#popover [data-pick=event]');
+    await p.fill(`${DLG} [data-f=title]`, 'Career fair');
+    await p.fill(`${DLG} [data-f=at]`, '10:00'); await p.fill(`${DLG} [data-f=end]`, '12:00');
+    await p.click(`${DLG} button[type=submit]`);
+    await p.waitForFunction((d) => hub.planner().then((pl) => pl.tasks.some((t) => t.event && t.text === 'Career fair' && t.due === d && t.end === '12:00')), today);
+    assert.ok(await p.isVisible(`${T} .tt-item.event:has-text("Career fair")`), 'the event shows above its day');
+    // an exam needs a name
+    await p.click(`${T} [data-act=add]`);
+    await p.click('#popover [data-pick=exam]');
+    await p.click(`${DLG} button[type=submit]`);
+    assert.match(await p.textContent(`${DLG} .form-error`), /Name the exam/);
+    await p.fill(`${DLG} [data-f=title]`, 'Calculus final');
+    await p.click(`${DLG} button[type=submit]`);
+    await p.waitForFunction(() => hub.planner().then((pl) => pl.tasks.some((t) => t.exam && t.text === 'Calculus final')));
+    // the event can be edited and deleted from its chip
+    await p.click(`${T} .tt-item.event`);
+    await p.click(`${DLG} [data-act=del-item]`);
+    await p.waitForFunction(() => hub.planner().then((pl) => !pl.tasks.some((t) => t.event)));
+    // Month: today's cell has the quiz and the exam
+    await p.click(`${T} [data-view=month]`);
+    const cell = `${T} .mc.today`;
+    assert.match(await p.textContent(cell), /Quiz · CSP1123/);
+    assert.match(await p.textContent(cell), /Calculus final/);
+    // away from this month: the banner says so, and takes you back
+    assert.ok(await p.isHidden(`${T} .tt-away`));
+    await p.click(`${T} [data-act=next]`);
+    assert.match(await p.textContent(`${T} .tt-away`), /next month/);
+    await p.click(`${T} .tt-away [data-act=this]`);
+    assert.ok(await p.isHidden(`${T} .tt-away`));
+    // a day opens its week
+    await p.click(cell);
+    assert.equal(await p.getAttribute(`${T} [data-view=week]`, 'aria-checked'), 'true');
+    assert.deepEqual(w.errors, []);
+  } finally { await w.close(); }
+});

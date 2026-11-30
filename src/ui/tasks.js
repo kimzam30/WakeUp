@@ -114,11 +114,11 @@ function TasksView(root) {
   function render() {
     const today = Planner.today();
     const groups = Object.fromEntries(TASK_GROUPS.map(([k]) => [k, []]));
-    for (const t of PL.tasks) groups[Planner.bucket(t, today)].push(t);
+    for (const t of PL.tasks) if (!t.event) groups[Planner.bucket(t, today)].push(t); // events live in the timetable
     groups.upcoming.sort((a, b) => a.due.localeCompare(b.due));
     groups.overdue.sort((a, b) => a.due.localeCompare(b.due));
     groups.done.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-    const open = PL.tasks.length - groups.done.length;
+    const open = PL.tasks.filter((t) => !t.event).length - groups.done.length;
     $('.lv-sub', root).textContent = !PL.tasks.length ? 'Your to-do list'
       : [groups.overdue.length && `${groups.overdue.length} late`, groups.today.length && `${groups.today.length} due today`, `${open} to do`].filter(Boolean).join(' · ');
     // add form
