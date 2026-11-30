@@ -20,10 +20,12 @@ let last: Shown | null = null; // still drawn while it slides away
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 let timer: ReturnType<typeof setTimeout> | null = null;
+let swiped: string | null = null; // the progress toast you swiped away (toastFree)
 
 export function toast(spec: ToastSpec): string {
   const id = spec.id ?? Math.random().toString(36).slice(2);
   const same = current?.id === id;
+  if (id !== swiped) swiped = null;
   current = { ...spec, id, at: same && current ? current.at : Date.now() };
   last = current;
   if (timer) clearTimeout(timer);
@@ -33,8 +35,12 @@ export function toast(spec: ToastSpec): string {
   emit();
   return id;
 }
-export function dismissToast(id?: string) {
+// Repeating toasts (progress) ask first: false while another toast is up, or after you swiped this one away
+// (until a different toast has shown since)
+export const toastFree = (id: string) => (current ? current.id === id : swiped !== id);
+export function dismissToast(id?: string, byUser = false) {
   if (!current || (id && current.id !== id)) return;
+  swiped = byUser ? current.id : null;
   current = null; if (timer) clearTimeout(timer); timer = null; emit();
 }
 // "Task deleted · Undo": the change is already made; Undo puts it back
@@ -68,7 +74,7 @@ export function ToastHost() {
     onUpdate: (e) => { 'worklet'; y.set(e.translationY < 0 ? e.translationY : e.translationY * 0.2); },
     onDeactivate: (e) => {
       'worklet';
-      if (e.translationY < -24 || e.velocityY < -500) { scheduleOnRN(dismissToast); return; }
+      if (e.translationY < -24 || e.velocityY < -500) { scheduleOnRN(dismissToast, undefined, true); return; }
       y.set(withSpring(0, { duration: 400, dampingRatio: 1 }));
     },
   });

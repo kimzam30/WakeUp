@@ -88,7 +88,7 @@ export default function FocusScreen() {
           </View>
         )}
 
-        <View style={{ alignSelf: 'stretch', maxWidth: 560, width: '100%', gap: S(3) }}>
+        <View style={{ alignSelf: 'center', maxWidth: 560, width: '100%', gap: S(3) }}>
           <Head title="Lengths" />
           <View style={{ flexDirection: 'row', gap: S(2), flexWrap: 'wrap' }}>
             {PRESETS.map(([name, p]) => <Pick key={name} label={name} on={preset === name} onPress={() => setLengths(p)} />)}
@@ -103,7 +103,7 @@ export default function FocusScreen() {
 
         {dndAvailable() ? <Quiet appActive={appActive} /> : null}
 
-        <View style={{ alignSelf: 'stretch', maxWidth: 560, width: '100%', gap: S(1) }}>
+        <View style={{ alignSelf: 'center', maxWidth: 560, width: '100%', gap: S(1) }}>
           <Head title="This week" count={stats.sessions} />
           {stats.sessions ? stats.byClass.map(([id, v], i) => {
             const k = classes.find((x) => x.id === id);
@@ -129,7 +129,7 @@ function Quiet({ appActive }: { appActive: boolean }) {
   // back from Android's settings: apply it to a focus that's already running
   useEffect(() => { if (appActive) refreshDnd(); }, [appActive]);
   return (
-    <View style={{ alignSelf: 'stretch', maxWidth: 560, width: '100%', gap: S(2) }}>
+    <View style={{ alignSelf: 'center', maxWidth: 560, width: '100%', gap: S(2) }}>
       <Head title="Quiet" />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S(3), minHeight: 44 }}>
         <Txt style={{ flex: 1, fontWeight: '500' }}>Do Not Disturb while focusing</Txt>

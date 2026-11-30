@@ -449,7 +449,8 @@ function toggleDownloads(open = !dlOpen) {
 function renderDlButton() {
   const b = $('#dlBtn'); if (!b) return;
   const act = activeDl();
-  const total = act.reduce((a, d) => a + (d.total || 0), 0); const got = act.reduce((a, d) => a + d.received, 0);
+  const sized = act.filter((d) => d.total > 0); // a file of unknown size can't count toward the ring
+  const total = sized.reduce((a, d) => a + d.total, 0); const got = sized.reduce((a, d) => a + Math.min(d.received, d.total), 0);
   b.classList.toggle('busy', act.length > 0);
   b.style.setProperty('--p', total ? String(got / total) : '0.15');
   const badge = $('.badge', b); badge.hidden = !act.length; badge.textContent = String(act.length);
@@ -459,6 +460,17 @@ function renderDownloads() {
   renderDlButton();
   const el = $('#downloads'); if (!dlOpen) return;
   const list = dlList();
+  // same rows in the same states: only sizes and bars moved, so patch them instead of rebuilding (keeps buttons clickable)
+  const sig = list.map((d) => `${d.id}|${d.state}|${d.missing ? 1 : 0}|${d.total ? 1 : 0}`).join(',');
+  if (sig === el.dataset.sig && list.length) {
+    for (const d of list) {
+      const row = el.querySelector(`.dl[data-id="${CSS.escape(d.id)}"]`); if (!row) continue;
+      if (d.state === 'progressing' || d.state === 'paused') $('.dl-sub', row).textContent = d.total ? `${fmtSize(d.received)} of ${fmtSize(d.total)}` : fmtSize(d.received);
+      const bar = $('.dl-bar i', row); if (bar && d.total) bar.style.width = `${Math.min(100, (100 * d.received) / d.total)}%`;
+    }
+    return;
+  }
+  el.dataset.sig = sig;
   const btn = (act, label, icon) => `<button class="hbtn" data-act="${act}" title="${label}" aria-label="${label}">${svg(S16(icon), '0 0 16 16', 'none')}</button>`;
   el.innerHTML = `<div class="dl-head"><h4>Downloads</h4><button class="btn small" data-act="folder">Open folder</button>${list.some((d) => !['progressing', 'paused'].includes(d.state)) ? '<button class="btn small" data-act="clear">Clear</button>' : ''}</div>
     ${list.length ? `<div class="dl-list">${list.map((d) => {

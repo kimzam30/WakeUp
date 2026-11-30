@@ -16,7 +16,9 @@ export function GlassLayer({ children, overlay }: { children: ReactNode; overlay
     <Ctx.Provider value={ref}>
       <View style={{ flex: 1 }}>
         <BlurTargetView ref={ref} style={{ flex: 1 }}>{children}</BlurTargetView>
-        {overlay}
+        {/* Android draws by elevation before order: modal screens (the Tab's class panel) carry their own, so the
+            overlay (toasts) gets a higher one to stay on top (2.11.0 device test: toast hidden behind the panel) */}
+        {overlay ? <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, elevation: 1000 }}>{overlay}</View> : null}
       </View>
     </Ctx.Provider>
   );

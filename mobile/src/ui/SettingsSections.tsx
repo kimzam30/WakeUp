@@ -334,7 +334,7 @@ function AboutCard() {
   const pct = Math.round(u.progress * 100);
   const desc = u.phase === 'checking' ? 'Checking for updates…'
     : u.phase === 'available' ? `WakeUp ${u.latest} is ready to install.${u.notes ? `\n${u.notes}` : ''}`
-      : u.phase === 'downloading' ? `Downloading ${u.latest}… ${pct}%`
+      : u.phase === 'downloading' ? (u.verifying ? `Checking ${u.latest} before it installs…` : u.progress < 0 ? `Downloading ${u.latest}…` : `Downloading ${u.latest}… ${pct}%`)
         : u.phase === 'ready' ? `WakeUp ${u.latest} is downloaded. Tap Install; Android asks once to allow installs from WakeUp.`
           : u.phase === 'error' ? `${u.error ?? 'The update didn’t work.'} Nothing was changed.`
             : u.phase === 'current' ? 'You have the latest version.' : 'WakeUp checks for a new version a few times a day.';
