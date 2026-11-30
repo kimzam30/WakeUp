@@ -1,0 +1,41 @@
+# UI/UX audit screenshots (v4 Phase 6): every main screen, Month view, an open sheet (glass), Settings → Updates
+# and Saved sign-ins, in light and dark. Run it on each device size (phone, Flip cover, Tab landscape) and compare
+# the shots/audit-* pictures; scratchpad scripts measure touch targets from the same screens.
+appId: my.kimzam.wakeup
+name: audit
+---
+- runFlow: sub/fresh.yaml
+- takeScreenshot: shots/audit-01-today
+- runFlow: { file: sub/tab.yaml, env: { TAB: Timetable } }
+- takeScreenshot: shots/audit-02-timetable
+- runFlow:
+    when: { visible: "Month" }
+    commands:
+      - tapOn: "Month"
+      - takeScreenshot: shots/audit-03-month
+- tapOn: "Add"
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: shots/audit-04-sheet-glass
+- back
+# Settings before Tasks: on Tasks, "Today" is also a date chip, which tab.yaml would tap instead of the tab
+- runFlow: { file: sub/tab.yaml, env: { TAB: Settings } }
+- tapOn: "Updates"
+- assertVisible: "Check for updates automatically"
+- takeScreenshot: shots/audit-06-updates
+- back
+- tapOn: "Apps"
+- scrollUntilVisible: { element: "Saved sign-ins" }
+- takeScreenshot: shots/audit-07-signins
+- back
+- tapOn: "Appearance and you"
+- tapOn: "Dark"
+- back
+- back
+- runFlow: { file: sub/tab.yaml, env: { TAB: Timetable } }
+- takeScreenshot: shots/audit-08-timetable-dark
+- tapOn: "Add"
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: shots/audit-09-sheet-glass-dark
+- back
+- runFlow: { file: sub/tab.yaml, env: { TAB: Tasks } }
+- takeScreenshot: shots/audit-10-tasks-dark

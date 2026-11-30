@@ -12,6 +12,7 @@ const light = {
   accent: '#2b63d9', accentText: '#1f4fb8', accentInk: '#ffffff', accentSoft: '#eaf0fc',
   good: '#1d6b45', goodBg: '#e3f2ea', bad: '#b42318', badBg: '#fdecea', warn: '#8a5300', warnBg: '#fdf1dc', info: '#1f4fb8', infoBg: '#eaf0fc',
   scrim: 'rgba(0,0,0,0.32)',
+  glassSheet: 'rgba(255,255,255,0.84)', // sheets hold forms: more tint than the tab bar, so text stays easy to read
   glass: 'rgba(255,255,255,0.62)', glassLine: 'rgba(0,0,0,0.08)', glassShadow: '0 8px 28px rgba(15,20,30,0.14)',
 };
 const dark: typeof light = {
@@ -20,6 +21,7 @@ const dark: typeof light = {
   accent: '#2b63d9', accentText: '#7fa6f5', accentInk: '#ffffff', accentSoft: '#16213a',
   good: '#7dd3a8', goodBg: '#1c3328', bad: '#f59a92', badBg: '#3a1e1c', warn: '#e9b860', warnBg: '#352a17', info: '#8fb3f7', infoBg: '#1b2740',
   scrim: 'rgba(0,0,0,0.6)',
+  glassSheet: 'rgba(20,21,24,0.86)',
   glass: 'rgba(30,31,35,0.58)', glassLine: 'rgba(255,255,255,0.10)', glassShadow: '0 8px 28px rgba(0,0,0,0.5)',
 };
 export type Colors = typeof light;

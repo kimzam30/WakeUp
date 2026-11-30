@@ -9,7 +9,7 @@ const path = require('node:path');
 const { launch, planner } = require('./harness');
 
 const OUT = process.env.WAKEUP_AUDIT_DIR;
-const SIZES = [[900, 600], [1280, 800], [1920, 1080]];
+const SIZES = [[900, 600], [1024, 640], [1280, 800], [1920, 1080], [2560, 1440]]; // 2560 only where the screen is that big
 const PANE = (name) => `.pane[aria-label="${name}"]`;
 const TEXTS = ['Siapkan laporan makmal minggu ini', '复习第三章 数据库', 'Submit 📚✅ assignment',
   'Prepare slides for the group presentation on database normalisation with examples from the mini IT project and send them to everyone before Friday'];
@@ -20,13 +20,54 @@ const overflow = (page) => page.evaluate(() => [...document.querySelectorAll('#s
   .filter((el) => el.offsetParent && el.getBoundingClientRect().right > window.innerWidth + 1 && getComputedStyle(el).position !== 'fixed')
   .slice(0, 5).map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')} "${(el.textContent || '').trim().slice(0, 30)}"`));
 
+// v4 Phase 6: controls you click need a 24×24 px target (WCAG 2.2; an invisible ::after or the surrounding label
+// counts), and text needs AA contrast (4.5:1, or 3:1 when large). Decorative marks are aria-hidden and skipped;
+// so is anything covered by an overlay.
+const UX = (page) => page.evaluate(() => {
+  const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && !el.closest('[hidden],[aria-hidden="true"]'); };
+  function onTop(el) { const r = el.getBoundingClientRect(); const h = document.elementFromPoint(Math.min(innerWidth - 1, r.left + r.width / 2), Math.min(innerHeight - 1, r.top + r.height / 2)); return h && (el.contains(h) || h.contains(el)); }
+  const name = (el) => `${el.tagName.toLowerCase()}${[...el.classList].slice(0, 2).map((c) => '.' + c).join('')} "${(el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28)}"`;
+  function hit(el) {
+    const r = el.getBoundingClientRect(); const a = getComputedStyle(el, '::after'); let w = r.width; let h = r.height;
+    if (a.content !== 'none' && a.position === 'absolute') { w = Math.max(w, w - parseFloat(a.left) - parseFloat(a.right)); h = Math.max(h, h - parseFloat(a.top) - parseFloat(a.bottom)); }
+    const lab = el.closest('label'); if (lab) { const lr = lab.getBoundingClientRect(); w = Math.max(w, lr.width); h = Math.max(h, lr.height); }
+    return [w, h];
+  }
+  const small = [...document.querySelectorAll('button, a[href], input:not([type=hidden]), select, [role=button], [role=switch], [role=tab], [role=radio], [role=checkbox]')]
+    .filter((el) => vis(el) && !el.disabled && onTop(el)).filter((el) => { const [w, h] = hit(el); return w < 23.5 || h < 23.5; }).map((el) => `${name(el)} ${hit(el).map(Math.round).join('x')}`);
+  const rgb = (c) => { if (c.startsWith('color(srgb')) { const m = c.slice(10).match(/[\d.]+/g).map(Number); return [m[0] * 255, m[1] * 255, m[2] * 255, m[3] ?? 1]; } return c.startsWith('rgb') ? c.match(/[\d.]+/g).map(Number) : null; };
+  const lum = (v) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]); };
+  const bgOf = (el) => {
+    const layers = [];
+    for (let e = el; e; e = e.parentElement) { const st = getComputedStyle(e); if (st.backgroundImage !== 'none') return null; const c = rgb(st.backgroundColor); if (!c) return null; const a = c[3] ?? 1; if (a > 0) { layers.push([...c.slice(0, 3), a]); if (a >= 1) break; } }
+    let out = [255, 255, 255]; for (const l of layers.reverse()) out = out.map((v, i) => v * (1 - l[3]) + l[i] * l[3]); return out;
+  };
+  const low = [];
+  for (const el of document.querySelectorAll('body *')) {
+    if (!vis(el) || el.closest('svg, [disabled], [aria-disabled="true"]') || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || !onTop(el)) continue;
+    const st = getComputedStyle(el); if (parseFloat(st.opacity) < 1) continue;
+    const bg = bgOf(el); const fg = rgb(st.color); if (!bg || !fg) continue;
+    const a = fg[3] ?? 1; const f = fg.slice(0, 3).map((v, i) => v * a + bg[i] * (1 - a));
+    const ratio = (Math.max(lum(f), lum(bg)) + 0.05) / (Math.min(lum(f), lum(bg)) + 0.05);
+    const big = parseFloat(st.fontSize) >= 24 || (parseFloat(st.fontSize) >= 18.66 && +st.fontWeight >= 700);
+    if (ratio < (big ? 3 : 4.5)) low.push(`${name(el)} ${ratio.toFixed(2)}`);
+  }
+  return { small: [...new Set(small)], low: [...new Set(low)] };
+});
+
 async function seed(page) {
+  await page.evaluate(() => {
+    const d = new Date(); const ymd = (x) => x.toISOString().slice(0, 10);
+    return hub.setPlanner({ semester: { name: 'Trimester 2510', start: ymd(new Date(d - 30 * 864e5)), end: ymd(new Date(+d + 60 * 864e5)), breaks: [] },
+      classes: [{ code: 'CSP1123', name: 'Mini IT Project', color: '#2b63d9', sessions: [{ kind: 'lecture', day: 1, start: '09:00', end: '11:00', venue: 'CQAR1001' }, { kind: 'lab', day: 3, start: '14:00', end: '16:00', venue: 'Lab 3' }] },
+        { code: 'TMA1101', name: 'Calculus', color: '#e8590c', sessions: [{ kind: 'tutorial', day: 2, start: '10:00', end: '11:00', venue: 'FCI CNMX1005' }] }] });
+  });
   await page.click('#sidebar button[aria-label="Tasks"]');
   for (const t of TEXTS) { await page.fill(`${PANE('Tasks')} input[name=text]`, t); await page.press(`${PANE('Tasks')} input[name=text]`, 'Enter'); }
   await page.waitForFunction((n) => hub.planner().then((p) => p.tasks.length === n), TEXTS.length);
 }
 
-test('audit: every screen, three window sizes, light and dark: no sideways spill, no errors', async () => {
+test('audit: every screen, 900 to 2560 wide, light and dark: no sideways spill, 24 px targets, AA contrast, no errors', async () => {
   const w = await launch();
   const problems = [];
   try {
@@ -42,14 +83,21 @@ test('audit: every screen, three window sizes, light and dark: no sideways spill
       await w.page.click('#settings [data-tab="appearance"]');
       await w.page.click(`#settings [data-k="theme"][data-v="${theme}"]`);
       for (const [width, height] of SIZES) {
+        const fits = await w.app.evaluate(({ screen }, [a, b]) => { const s = screen.getPrimaryDisplay().workAreaSize; return s.width >= a && s.height >= b; }, [width, height]);
+        if (!fits) continue;
         await w.app.evaluate(({ BrowserWindow }, [a, b]) => BrowserWindow.getAllWindows()[0].setSize(a, b), [width, height]);
         await w.page.waitForTimeout(250);
-        for (const name of ['Today', 'Timetable', 'Tasks', 'Settings']) {
-          await w.page.click(`#sidebar button[aria-label="${name}"]`);
+        for (const name of ['Today', 'Timetable', 'Month', 'Tasks', 'Settings']) {
+          if (name === 'Month') await w.page.click(`${PANE('Timetable')} [data-view="month"]`);
+          else await w.page.click(`#sidebar button[aria-label="${name}"]`);
           await w.page.waitForTimeout(200);
           const spill = await overflow(w.page);
           if (spill.length) problems.push(`${name} ${width}x${height} ${theme}: ${spill.join(', ')}`);
+          const ux = await UX(w.page);
+          if (ux.small.length) problems.push(`${name} ${width}x${height} ${theme} small targets: ${ux.small.join(', ')}`);
+          if (ux.low.length) problems.push(`${name} ${width}x${height} ${theme} low contrast: ${ux.low.join(', ')}`);
           await shot(w.page, `${theme}-${width}-${name.toLowerCase()}`);
+          if (name === 'Month') await w.page.click(`${PANE('Timetable')} [data-view="week"]`);
         }
       }
     }

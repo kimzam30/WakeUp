@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Pressable, View } from 'react-native';
 import Constants from 'expo-constants';
-import { Button, Card, Divider, Field, Row, Segmented, Sheet, Switch, Txt, useLayout } from './kit';
+import { Button, Card, Divider, Field, Row, Segmented, Sheet, Switch, TALL, Txt, useLayout } from './kit';
 import { Icon } from './Icon';
 import { S, useTheme } from './theme';
 import { TimeField } from './DateField';
@@ -404,7 +404,7 @@ function SignInCard() {
   const chip = (id: string, label: string) => {
     const on = id === 'all' ? draft.apps === 'all' : draft.apps !== 'all' && draft.apps.includes(id);
     return (
-      <Pressable key={id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={() => toggle(id)}
+      <Pressable key={id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} hitSlop={TALL} onPress={() => toggle(id)}
         style={{ paddingHorizontal: S(3), height: 36, justifyContent: 'center', borderRadius: 18, borderWidth: 1, borderColor: on ? 'transparent' : c.line, backgroundColor: on ? c.accentSoft : 'transparent' }}>
         <Txt kind="small" style={{ color: on ? c.accentText : c.text, fontWeight: on ? '600' : '400' }}>{label}</Txt>
       </Pressable>
