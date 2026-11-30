@@ -17,7 +17,8 @@ function showNotice(n) {
   clearTimeout(prev?.timer);
   const next = { ...prev, ...n, id, ts: Date.now() };
   NOTICES.set(id, next);
-  if (NOTICE_LIFE[next.kind] && !next.sticky) next.timer = // sticky ones wait for you (they ask you something) setTimeout(() => dismissNotice(id), NOTICE_LIFE[next.kind]);
+  // sticky ones wait for you (they ask you something)
+  if (NOTICE_LIFE[next.kind] && !next.sticky) next.timer = setTimeout(() => dismissNotice(id), NOTICE_LIFE[next.kind]);
   drawNotices();
   if (next.pane && BY[next.pane]) renderStatus(next.pane);
   return id;
@@ -33,6 +34,20 @@ function drawNotices() {
   const box = $('#notices'); if (!box) return;
   const list = [...NOTICES.values()].sort((a, b) => (a.kind === 'error') - (b.kind === 'error') || a.ts - b.ts).slice(-4); // newest at the bottom, errors last
   box.hidden = !list.length;
+  // Progress ticks (4 a second) only change text and bars: patch those in place, so a button you're pressing isn't
+  // swapped out under the pointer. Rebuild only when the set of notices, their kinds or their buttons change.
+  const sig = list.map((n) => `${n.id}|${n.kind}|${n.detail ? 1 : 0}|${n.progress != null ? (n.progress < 0 ? -1 : 1) : 0}|${(n.actions || []).map((a) => a.label).join(',')}`).join('\n');
+  if (sig === box.dataset.sig && box.children.length === list.length) {
+    list.forEach((n, i) => {
+      const el = box.children[i];
+      $('.n-title', el).textContent = n.title;
+      if (n.detail) $('.n-detail', el).textContent = n.detail;
+      const bar = $('.n-bar i', el); if (bar && n.progress >= 0) bar.style.width = `${Math.round(n.progress * 100)}%`;
+      el.title = [n.title, n.detail].filter(Boolean).join('\n');
+    });
+    return;
+  }
+  box.dataset.sig = sig;
   box.replaceChildren(...list.map((n) => {
     const el = h('div', { class: `notice ${n.kind}`, role: n.kind === 'error' ? 'alert' : 'status', title: [n.title, n.detail].filter(Boolean).join('\n') },
       `<span class="n-ico${n.kind === 'busy' ? ' spin' : ''}">${btnSvg(NOTICE_ICON[n.kind] || 'info')}</span>
@@ -43,7 +58,7 @@ function drawNotices() {
     $('.n-title', el).textContent = n.title;
     if (n.detail) $('.n-detail', el).textContent = n.detail;
     const bar = $('.n-bar i', el); if (bar && n.progress >= 0) bar.style.width = `${Math.round(n.progress * 100)}%`;
-    el.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { n.actions[Number(b.dataset.i)].run(); if (!n.actions[Number(b.dataset.i)].keep) dismissNotice(n.id); }));
+    el.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const a = (NOTICES.get(n.id) || n).actions[Number(b.dataset.i)]; a.run(); if (!a.keep) dismissNotice(n.id); }));
     $('.n-x', el).onclick = () => dismissNotice(n.id);
     return el;
   }));

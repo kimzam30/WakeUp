@@ -3,7 +3,7 @@
 // Tap a class for its details and one-off changes (cancel this date, online today): a sheet on phones, a panel
 // beside the week on a landscape tablet. Edit or add classes in a modal. The Flip cover screen shows the list only.
 import { useMemo, useState, type ReactNode } from 'react';
-import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { Button, Card, Chip, Divider, Empty, Field, Head, IconButton, Line, Page, Pick, Row, Segmented, Sheet, Txt, useLayout } from '../../ui/kit';
 import { ClassIcon } from '../../ui/ClassBits';
@@ -19,8 +19,8 @@ import { useToday } from '../../lib/hooks';
 import type { Change, Kind, Occurrence, Semester } from '../../lib/types';
 import { ClassNotes } from '../../ui/ClassNotes';
 import { undoToast } from '../../ui/Toast';
+import { openJoin } from '../../lib/open';
 
-const openLink = (url: string) => Linking.openURL(url).catch(() => {});
 
 export default function Timetable() {
   const { c } = useTheme();
@@ -90,7 +90,7 @@ export default function Timetable() {
               <Head title={d === today ? 'Today' : d === Planner.addDays(today, 1) ? 'Tomorrow' : fmtDate(d)} />
               {list.length ? list.map((o, i) => (
                 <Line key={o.key} first={!i} onPress={() => setSel(o)}>
-                  <Txt kind="small" muted style={{ width: 48, fontVariant: ['tabular-nums'] }}>{fmtTime(o.start)}</Txt>
+                  <Txt kind="small" muted numberOfLines={1} adjustsFontSizeToFit style={{ width: 60, fontVariant: ['tabular-nums'] }}>{fmtTime(o.start)}</Txt>
                   <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: o.cls.color, opacity: o.live ? 1 : 0.4 }} />
                   <View style={{ flex: 1, opacity: o.live ? 1 : 0.55 }}>
                     <Txt kind="headline" numberOfLines={1} style={{ textDecorationLine: o.live ? 'none' : 'line-through' }}>{classLabel(o.cls, mode)}{classSub(o.cls, mode) ? <Txt muted>{`  ${classSub(o.cls, mode)}`}</Txt> : null}</Txt>
@@ -225,7 +225,7 @@ function OccurrenceSheet({ o, onClose }: { o: Occurrence | null; onClose: () => 
   const mode = useStore((s) => s.settings.classLabel);
   if (!o) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
   return (
-    <Sheet open onClose={onClose} title={classLabel(o.cls, mode)} footer={<View style={{ flexDirection: 'row', gap: S(2) }}>
+    <Sheet open onClose={onClose} title={classLabel(o.cls, mode)} footer={<View style={{ flex: 1, flexDirection: 'row', gap: S(2) }}>
       <Button kind="primary" icon="cal" label="Class page" onPress={() => { onClose(); router.push({ pathname: '/classes/[id]', params: { id: o.classId } }); }} style={{ flex: 1 }} />
       <Button kind="secondary" icon="edit" label="Edit class" onPress={() => { onClose(); router.push({ pathname: '/class', params: { id: o.classId } }); }} style={{ flex: 1 }} />
     </View>}>
@@ -336,7 +336,7 @@ function OccurrenceBody({ o, onDone }: { o: Occurrence; onDone: () => void }) {
         <Row><Icon name={o.mode === 'online' ? 'video' : 'pin'} color={c.muted} size={18} /><Txt selectable style={{ flex: 1 }}>{o.mode === 'online' ? 'Online' : o.venue || 'Venue not set'}</Txt></Row>
       </Card>
       {note ? <Txt muted>{note}</Txt> : null}
-      {o.link && o.live ? <Button kind="primary" icon="video" label="Join meeting" onPress={() => openLink(o.link)} /> : null}
+      {o.link && o.live ? <Button kind="primary" icon="video" label="Join meeting" onPress={() => { openJoin(o.link!).catch(() => {}); }} /> : null}
       {sub ? (
         <View style={{ gap: S(3) }}>
           <Txt kind="headline">{sub === 'online' ? 'Online this time' : sub === 'move' ? 'Postpone or move' : 'Add a replacement class'}</Txt>

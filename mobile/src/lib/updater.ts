@@ -13,7 +13,8 @@ import { kv } from './store';
 export type UpdatePhase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error';
 export type UpdateState = {
   phase: UpdatePhase; current: string; latest: string | null; notes: string; page: string | null;
-  progress: number; error: string | null; checkedAt: number | null; auto: boolean; skipped: string | null;
+  // progress: 0..1, or -1 while the size is unknown. verifying: downloaded, checking the file before it installs.
+  progress: number; verifying: boolean; error: string | null; checkedAt: number | null; auto: boolean; skipped: string | null;
 };
 
 const CHECK_EVERY = 6 * 3600e3;
@@ -21,7 +22,7 @@ const FLAG_GRANT_READ_URI_PERMISSION = 1;
 const dir = new Directory(Paths.cache, 'updates');
 
 let st: UpdateState = {
-  phase: 'idle', current: Constants.expoConfig?.version ?? '0.0.0', latest: null, notes: '', page: null, progress: 0, error: null,
+  phase: 'idle', current: Constants.expoConfig?.version ?? '0.0.0', latest: null, notes: '', page: null, progress: 0, verifying: false, error: null,
   checkedAt: kv.get<number | null>('update.checkedAt', null), auto: kv.get<boolean>('update.auto', true), skipped: kv.get<string | null>('update.skip', null),
 };
 let release: ReturnType<typeof U.pick> = null;
@@ -63,7 +64,7 @@ export async function installUpdate() {
   if (!release || st.phase === 'downloading') return;
   const rel = release;
   try {
-    set({ phase: 'downloading', progress: 0, error: null });
+    set({ phase: 'downloading', progress: 0, verifying: false, error: null });
     const sums = await fetch(rel.sumsUrl);
     if (!sums.ok) throw new Error(`Couldn’t get the checksums (${sums.status})`);
     const want = U.parseSums(await sums.text())[rel.name];
@@ -71,22 +72,30 @@ export async function installUpdate() {
     if (dir.exists) dir.delete();
     dir.create({ intermediates: true, idempotent: true });
     const dest = new File(dir, rel.name);
-    const t = File.createDownloadTask(rel.url, dest, { onProgress: ({ bytesWritten, totalBytes }) => set({ progress: totalBytes ? bytesWritten / totalBytes : 0 }) });
+    // at most 4 updates a second, and none once this download is cancelled or replaced
+    let lastTick = 0;
+    const t = File.createDownloadTask(rel.url, dest, { onProgress: ({ bytesWritten, totalBytes }) => {
+      const now = Date.now(); if (task !== t || now - lastTick < 250) return; lastTick = now;
+      set({ progress: totalBytes > 0 ? Math.min(1, bytesWritten / totalBytes) : -1 });
+    } });
     task = t;
     const file = await t.downloadAsync();
+    if (task !== t) return; // cancelled: cancelUpdate() already set the phase
     task = null;
-    if (!file) { set({ phase: 'available', progress: 0 }); return; } // cancelled
+    if (!file) { set({ phase: 'available', progress: 0 }); return; }
+    set({ progress: 1, verifying: true });
     const got = await file.digest('SHA-256');
     if (got.toLowerCase() !== want) { file.delete(); throw new Error('The download was damaged (checksum mismatch). Nothing was installed.'); }
     apk = file;
-    set({ phase: 'ready', progress: 1 });
+    set({ phase: 'ready', progress: 1, verifying: false });
     await openInstaller(file);
   } catch (e) {
+    if ((st.phase as UpdatePhase) !== 'downloading') return; // cancelled while it failed (st changes across the awaits)
     task = null;
-    set({ phase: 'error', error: friendly(e), progress: 0 });
+    set({ phase: 'error', error: friendly(e), progress: 0, verifying: false });
   }
 }
-export function cancelUpdate() { task?.cancel(); task = null; set({ phase: release ? 'available' : 'idle', progress: 0 }); }
+export function cancelUpdate() { const t = task; task = null; t?.cancel(); set({ phase: release ? 'available' : 'idle', progress: 0, verifying: false }); }
 
 // Android's own installer: the first time, it asks to allow installs from WakeUp (one switch), then shows Install
 async function openInstaller(file: File) {

@@ -87,9 +87,10 @@ export function NextClass({ width, height, dark, now }: Size & { dark: boolean }
   );
 }
 
+// Join goes through the app (wakeup://join, +native-intent.tsx), so a Teams link opens the Teams app, not the browser
 function JoinPill({ p, link, small }: { p: Pal; link: string; small?: boolean }) {
   return (
-    <FlexWidget clickAction="OPEN_URI" clickActionData={{ uri: link }} accessibilityLabel="Join the meeting"
+    <FlexWidget clickAction="OPEN_URI" clickActionData={{ uri: `wakeup://join?url=${encodeURIComponent(link)}` }} accessibilityLabel="Join the meeting"
       style={{ height: 36, width: small ? 'wrap_content' : 'match_parent', paddingHorizontal: 16, borderRadius: 18, backgroundColor: p.ac, alignItems: 'center', justifyContent: 'center' }}>
       <TextWidget text="Join" style={{ fontSize: 13, fontFamily: F.s, color: '#ffffff' }} />
     </FlexWidget>

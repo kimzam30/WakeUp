@@ -87,7 +87,7 @@ const BUILTIN_IDS = BUILTIN.map((s) => s.id);
 // Ebwise forgets its own sign-in whenever the app closes (a session-only cookie), but your Microsoft 365 sign-in is kept.
 // When the app's pane lands on its login page, press its "Microsoft 365" button for you (at most once a minute, so a failed
 // sign-in can't loop). Documents from that app wait on the login page until the app is signed in, then reload.
-const lastSignIn = {}; const signingIn = new Set();
+const lastSignIn = {}; const signingIn = new Set(); const signInFailed = new Set(); // gave up after 30 s, may still finish
 function signInAgain(id, wc) {
   const src = BUILTIN.find((s) => s.id === (byId[id]?.from || id)); const sso = src?.signIn; if (!sso) return;
   let u; try { u = new URL(wc.getURL()); } catch { return; }
@@ -99,7 +99,8 @@ function signInAgain(id, wc) {
   }
   if (!onLogin) { // signed in (or never needed to): reload any documents that were stuck on the login page
     if (u.pathname.startsWith('/auth/')) return; // still on its way through the sign-in pages
-    if (signingIn.delete(id)) {
+    // signed in, also after the 30 s error fired: the error notice (same id) is replaced by success
+    if (signingIn.delete(id) || signInFailed.delete(id)) {
       send('notice', { id: `signin:${id}`, kind: 'success', title: `Signed in to ${src.name}`, detail: 'With your Microsoft 365 account.', pane: id });
       if (sso.docs && u.pathname.startsWith(sso.docs)) wc.loadURL(src.url).catch(() => {}); // it was sent to a document, not home
     }
@@ -112,7 +113,7 @@ function signInAgain(id, wc) {
   if (u.search || Date.now() - (lastSignIn[id] || 0) < 60e3) return; // the bare login page only (?errors etc. stay visible)
   lastSignIn[id] = Date.now(); signingIn.add(id);
   send('notice', { id: `signin:${id}`, kind: 'busy', title: `Signing in to ${src.name}…`, detail: 'Using your Microsoft 365 account. No password needed.', pane: id });
-  setTimeout(() => { if (signingIn.delete(id)) send('notice', { id: `signin:${id}`, kind: 'error', title: `Couldn’t sign in to ${src.name} by itself`, detail: 'Sign in on its page. Your Microsoft 365 session may have ended.', pane: id }); }, 30e3);
+  setTimeout(() => { if (signingIn.delete(id) && signInFailed.add(id)) send('notice', { id: `signin:${id}`, kind: 'error', title: `Couldn’t sign in to ${src.name} by itself`, detail: 'Sign in on its page. Your Microsoft 365 session may have ended.', pane: id }); }, 30e3);
   wc.executeJavaScript(`document.querySelector(${JSON.stringify(sso.click)})?.click()`).catch(() => {});
 }
 const Planner = require('./ui/planner-core.js');
@@ -590,6 +591,8 @@ function onDownload(item, wc, partition) {
       if (Notification.isSupported()) new Notification({ title: 'Download failed', body: `${d.name}. Open Downloads in ${APP} to retry.`, icon: ICON }).show();
     }
     // kept across restarts without the source URL (SharePoint/Outlook links can carry access tokens)
+    // the in-memory list keeps what's running plus the 20 newest finished ones (the same 20 saved below)
+    for (const x of downloads.filter((y) => !['progressing', 'paused'].includes(y.state)).slice(20)) downloads.splice(downloads.indexOf(x), 1);
     state.downloads = downloads.filter((x) => !['progressing', 'paused'].includes(x.state)).slice(0, 20).map(({ url: _u, partition: _p, ...x }) => x);
     saveState();
   });
@@ -1579,7 +1582,10 @@ ipcMain.on('link-drag', (e, on) => {
 });
 // the main window got the drop: dock it and let the shell place it
 ipcMain.handle('dock-link', (e, token) => (win && e.sender === win.webContents && typeof token === 'string' ? dockLink(token, 'none') : null));
-ipcMain.handle('pick-folder', async (_e, what) => {
+// Handlers that touch files, the screen or secrets answer WakeUp's own windows only, never a web page.
+const fromShell = (e) => { if (!shellWindows().some((w) => w.webContents === e.sender)) throw new Error('not allowed'); };
+ipcMain.handle('pick-folder', async (e, what) => {
+  fromShell(e);
   const shots = what === 'screenshots';
   const r = await dialog.showOpenDialog(win, { title: shots ? 'Save screenshots to' : 'Save downloads to', defaultPath: shots ? shotDir() : downloadDir(), properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0] || null;
@@ -1610,7 +1616,7 @@ function setPlanner(patch, { fromCloud = false } = {}) {
 ipcMain.handle('planner-set', (_e, patch) => setPlanner(patch));
 // saved sign-in: WakeUp's own windows can save, list (email only) and forget it; web pages can't reach this
 ipcMain.handle('signins', (e, action, data) => {
-  if (!shellWindows().some((w) => w.webContents === e.sender)) throw new Error('not allowed');
+  fromShell(e);
   if (action === 'save') return signIns.save(data);
   if (action === 'forget') return signIns.forget(data);
   return signIns.list();
@@ -1813,14 +1819,15 @@ function qrDecode(img) {
   });
 }
 ipcMain.handle('qr-scan', async (e, id) => {
-  if (!shellWindows().some((w) => w.webContents === e.sender)) throw new Error('not allowed');
+  fromShell(e);
   const wc = paneWc(id); if (!wc) return { gone: true };
   let img = await wc.capturePage();
   if (img.isEmpty()) return { text: null };
   if (img.getSize().width > 1600) img = img.resize({ width: 1600, quality: 'good' });
   return { text: await qrDecode(img) };
 });
-ipcMain.handle('capture', async (_e, { kind, id, rect } = {}) => {
+ipcMain.handle('capture', async (e, { kind, id, rect } = {}) => {
+  fromShell(e);
   try {
     if (kind === 'app') {
       const wc = paneWc(id);
@@ -1841,7 +1848,8 @@ ipcMain.handle('capture', async (_e, { kind, id, rect } = {}) => {
     return { compose: { shell: shell.toDataURL(), views } };
   } catch (e) { log('screenshot failed', e); return { error: 'The screenshot didn’t work. Try again.' }; }
 });
-ipcMain.handle('save-shot', async (_e, dataUrl) => {
+ipcMain.handle('save-shot', async (e, dataUrl) => {
+  fromShell(e);
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,') || dataUrl.length > 80e6) return { error: 'bad image' };
   try { return { shot: await saveShot(nativeImage.createFromDataURL(dataUrl)) }; } catch (e) { log('saving screenshot failed', e); return { error: 'The screenshot couldn’t be saved.' }; }
 });

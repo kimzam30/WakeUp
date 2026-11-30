@@ -317,13 +317,20 @@ function receive(r: Row | undefined) {
 }
 function startRealtime() {
   if (!user || channel || expired || needsFirst) return;
-  channel = sb.channel(`wakeup-${user.id}`)
+  const c = sb.channel(`wakeup-${user.id}`);
+  channel = c;
+  c
     .on('postgres_changes', { event: '*', schema: 'public', table: 'wakeup_planner_items', filter: `user_id=eq.${user.id}` }, (m) => receive(m.new as Row))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'wakeup_settings', filter: `user_id=eq.${user.id}` }, (m) => {
       const r = m.new as { data?: unknown; updated_at?: string; device?: string };
       if (r?.data && r.updated_at !== settingsAt && r.device !== device) { settingsAt = r.updated_at ?? null; applyRemoteSettings(r.data); save(); }
     })
-    .subscribe((st) => { if (st === 'SUBSCRIBED') pull().catch(() => {}); });
+    .subscribe((st) => {
+      if (st === 'SUBSCRIBED') pull().catch(() => {});
+      // gave up (server error, timeout, closed under us): drop it and try a fresh channel in 30 s.
+      // stopRealtime() clears `channel` first, so its own CLOSED doesn't land here.
+      else if (c === channel) { stopRealtime().then(() => setTimeout(startRealtime, 30e3)); }
+    });
 }
 async function stopRealtime() { if (channel) { const c = channel; channel = null; await sb.removeChannel(c).catch(() => {}); } }
 

@@ -7,6 +7,7 @@ import * as TaskManager from 'expo-task-manager';
 import * as BackgroundTask from 'expo-background-task';
 import { router } from 'expo-router';
 import { getState, kv, onPlanner, onSettings, setPlanner } from './store';
+import { openJoin } from './open';
 import { Planner } from './shared';
 import { classLabel, fmtTime } from './format';
 import type { Planner as PlannerData, Settings } from './types';
@@ -206,7 +207,7 @@ async function act(r: Notifications.NotificationResponse) {
   if (a === Notifications.DEFAULT_ACTION_IDENTIFIER || seen(`${n.request.identifier}:${n.date}:${a}`)) return; // one press, once
   const d = dataOf(n);
   await Notifications.dismissNotificationAsync(n.request.identifier).catch(() => {});
-  if (a === 'join' && typeof d.link === 'string') Linking.openURL(d.link).catch(() => router.navigate('/timetable'));
+  if (a === 'join' && typeof d.link === 'string') openJoin(d.link).catch(() => router.navigate('/timetable'));
   else if (a.startsWith('focus-')) {
     // loaded here, not at the top: lib/focus.ts imports this file
     const { focus } = await import('./focus');
@@ -229,7 +230,7 @@ function handle(r: Notifications.NotificationResponse | null) {
   if (r && r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) { act(r).catch(() => {}); return; }
   const d = r?.notification.request.content.data as Record<string, string | null> | undefined;
   if (!d) return;
-  if (d.kind === 'class' && d.link) { Linking.openURL(d.link).catch(() => router.navigate('/timetable')); return; }
+  if (d.kind === 'class' && d.link) { openJoin(d.link).catch(() => router.navigate('/timetable')); return; }
   if (d.kind === 'class' && d.classId) { router.navigate({ pathname: '/classes/[id]', params: { id: d.classId } }); return; }
   if (d.kind === 'class') { router.navigate('/timetable'); return; }
   if (d.kind === 'tasks') router.navigate('/tasks');

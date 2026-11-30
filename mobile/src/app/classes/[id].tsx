@@ -9,7 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../lib/haptics';
 import { focus, weekStats } from '../../lib/focus';
 import { Planner, QuickAddCore, Schema } from '../../lib/shared';
-import { allApps, getState, newTab, openApp, setPlanner, useStore } from '../../lib/store';
+import { setPlanner, useStore } from '../../lib/store';
+import { openInApp, openJoin } from '../../lib/open';
 import { DAYS, KIND, classLabel, countdown, fmtDate, fmtTime } from '../../lib/format';
 import { toggleTask } from '../../ui/actions';
 import { Button, Card, Empty, Head, IconButton, Line, Txt, useLayout } from '../../ui/kit';
@@ -23,18 +24,7 @@ const hours = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m 
 
 // The course opens in WakeUp's own Ebwise when it's an Ebwise page and you have Ebwise (a tab of it, reused if open);
 // anything else opens in your browser.
-function openCourse(url: string) {
-  const s = getState();
-  const ebwise = allApps(s.settings).find((a) => a.id === 'ebwise');
-  let same = false; try { same = !!ebwise && new URL(url).host === new URL(ebwise.url).host; } catch { /* bad link */ }
-  if (!same) { openLink(url); return; }
-  const tabs = s.tabs.ebwise ?? [];
-  const tab = tabs.find((t) => t.url === url);
-  if (tab) openApp(tab.id);
-  else if (tabs.length < 4) newTab('ebwise', url); // a fifth page of Ebwise is the limit (lib/store.ts)
-  else { openLink(url); return; }
-  router.navigate('/apps');
-}
+const openCourse = (url: string) => { if (!openInApp('ebwise', url)) openLink(url); };
 
 export default function ClassPage() {
   const { c } = useTheme();
@@ -104,7 +94,7 @@ export default function ClassPage() {
       </Card>
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Action icon="video" label="Join" onPress={joinLink ? () => openLink(joinLink) : null} />
+        <Action icon="video" label="Join" onPress={joinLink ? () => { openJoin(joinLink).catch(() => {}); } : null} />
         <Action icon="book" label="Ebwise" onPress={cls.course ? () => openCourse(cls.course!) : () => router.push({ pathname: '/class', params: { id: cls.id } })} />
         <Action icon="target" label="Focus" onPress={() => { focus.start(null, cls.id); router.push('/focus'); }} />
         <Action icon="plus" label="Add task" onPress={() => input.current?.focus()} />
@@ -149,7 +139,7 @@ export default function ClassPage() {
               <Txt style={{ fontWeight: '500' }}>{`${KIND[x.kind]} · ${fmtTime(x.start)} – ${fmtTime(x.end)}`}</Txt>
               <Txt kind="small" muted>{[x.section, x.mode === 'online' ? 'Online' : x.venue || 'Venue not set'].filter(Boolean).join(' · ')}</Txt>
             </View>
-            {x.mode === 'online' && x.link ? <Button small label="Join" onPress={() => openLink(x.link)} /> : null}
+            {x.mode === 'online' && x.link ? <Button small label="Join" onPress={() => { openJoin(x.link!).catch(() => {}); }} /> : null}
           </Line>
         ))}
       </View>

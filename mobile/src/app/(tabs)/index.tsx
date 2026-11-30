@@ -4,14 +4,15 @@
 // tiles are outlined. On the Z Flip's cover screen it shrinks to Now and what's due; on a landscape tablet it
 // splits into two columns.
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { haptic } from '../../lib/haptics';
 import { Button, Caption, Chip, ClassTag, Columns, Head, Line, Page, Txt, useLayout } from '../../ui/kit';
 import { Icon } from '../../ui/Icon';
 import { AppTile } from '../../ui/AppTile';
 import { Avatar } from '../../ui/Avatar';
-import { dismissToast, toast } from '../../ui/Toast';
+import { dismissToast, toast, toastFree } from '../../ui/Toast';
+import { openJoin } from '../../lib/open';
 import { toggleTask } from '../../ui/actions';
 import { R, S, STATUS, useTheme } from '../../ui/theme';
 import { Look, Planner } from '../../lib/shared';
@@ -22,7 +23,6 @@ import { useNow } from '../../lib/hooks';
 import { MOBILE_TODAY } from '../../ui/SettingsSections';
 import type { Task } from '../../lib/types';
 
-const openLink = (url: string) => Linking.openURL(url).catch(() => {});
 const mins = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 
 export default function Today() {
@@ -72,7 +72,7 @@ export default function Today() {
       ) : null}
       {next.notes?.length ? <Txt kind="small" style={{ color: c.warn, fontWeight: '600' }}>{Planner.notesLine(next.notes)}</Txt> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: S(2), marginTop: S(1) }}>
-        {next.link ? <Button kind="primary" icon="video" label="Join" onPress={() => openLink(next.link)} small={cover} /> : null}
+        {next.link ? <Button kind="primary" icon="video" label="Join" onPress={() => { openJoin(next.link!).catch(() => {}); }} small={cover} /> : null}
         {STATUS[next.status] ? <Chip label={STATUS[next.status][0]} tone={STATUS[next.status][1]} /> : null}
         {classTasks && !cover ? <Button kind="secondary" small icon="tasks" label={`${classTasks} task${classTasks === 1 ? '' : 's'}`} onPress={() => router.navigate('/tasks')} /> : null}
       </View>
@@ -144,7 +144,7 @@ export default function Today() {
           const past = o.live && mins(o.end) <= nowMin;
           return (
             <Line key={o.key} first={!i} onPress={() => router.push({ pathname: '/classes/[id]', params: { id: o.classId } })}>
-              <Txt kind="small" muted style={{ width: 48, fontVariant: ['tabular-nums'] }}>{fmtTime(o.start)}</Txt>
+              <Txt kind="small" muted numberOfLines={1} adjustsFontSizeToFit style={{ width: 60, fontVariant: ['tabular-nums'] }}>{fmtTime(o.start)}</Txt>
               <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: o.cls.color, opacity: o.live ? 1 : 0.4 }} />
               <View style={{ flex: 1, opacity: o.live && !past ? 1 : 0.5 }}>
                 <Txt kind="headline" numberOfLines={1} style={{ textDecorationLine: o.live ? 'none' : 'line-through' }}>{classLabel(o.cls, mode)}</Txt>
@@ -228,9 +228,12 @@ function UpdateRow() {
   const u = useUpdate();
   const downloading = u.phase === 'downloading';
   useEffect(() => {
-    if (downloading) toast({ id: 'update', icon: 'download', text: `Downloading WakeUp ${u.latest}… ${Math.round(u.progress * 100)}%`, progress: u.progress, action: { label: 'Cancel', run: cancelUpdate } });
-    else dismissToast('update');
-  }, [downloading, u.progress, u.latest]);
+    if (!downloading) { dismissToast('update'); return; }
+    // a tick doesn't push another toast (an Undo) off the screen, or bring back one you swiped away
+    if (!toastFree('update')) return;
+    const text = u.verifying ? `Checking WakeUp ${u.latest}…` : u.progress < 0 ? `Downloading WakeUp ${u.latest}…` : `Downloading WakeUp ${u.latest}… ${Math.round(u.progress * 100)}%`;
+    toast({ id: 'update', icon: 'download', text, progress: Math.max(0, u.progress), action: u.verifying ? undefined : { label: 'Cancel', run: cancelUpdate } });
+  }, [downloading, u.progress, u.latest, u.verifying]);
   const show = (u.phase === 'available' && u.latest !== u.skipped) || u.phase === 'ready';
   if (!show) return null;
   return (
