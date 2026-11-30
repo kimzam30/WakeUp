@@ -218,7 +218,7 @@ function render(dragFrame = false) {
     el.classList.toggle('tiny', r.w < scaled(340));
     const zb = el.querySelector('[data-a="zoom"]');
     const isZ = L.zoomed === id;
-    if (zb.dataset.z !== String(isZ)) { zb.dataset.z = String(isZ); zb.innerHTML = btnSvg(isZ ? 'unzoom' : 'zoom'); zb.title = isZ ? 'Back to the split (Ctrl+M)' : 'Fill the window (Ctrl+M)'; zb.setAttribute('aria-label', isZ ? 'Restore' : 'Fill the window'); }
+    if (zb.dataset.z !== String(isZ)) { zb.dataset.z = String(isZ); zb.innerHTML = btnSvg(isZ ? 'unzoom' : 'zoom'); zb.title = isZ ? 'Back to the split (Ctrl+M)' : 'Make this app fill the window (Ctrl+M)'; zb.setAttribute('aria-label', isZ ? 'Back to the split' : 'Make this app fill the window'); }
     zb.hidden = !isZ && visible().length < 2;
     $('.tip', el).hidden = tipPane !== id;
   });
@@ -342,7 +342,7 @@ function paneEl(id) {
       <span class="pstat" role="status" hidden></span>
       <span class="tip" hidden>Drag an app from the sidebar here to see two side by side <button class="tip-x" aria-label="Dismiss tip">${btnSvg('close')}</button></span>
       <span class="progress" aria-hidden="true"></span>
-      <div class="acts">${isMeeting(svc) ? b('qr', 'Scan for an attendance QR on screen') : ''}${svc.kind === 'web' ? b('newtab', 'New tab', 'Ctrl+T', 'plus') : ''}${b('shot', 'Screenshot', '', 'camera')}${b('split', 'Split with another app')}${ext}${b('popout', 'Pop out into its own window', 'Ctrl+Shift+O')}${b('zoom', 'Fill the window', 'Ctrl+M')}${b('close', 'Close', 'Ctrl+W')}</div>
+      <div class="acts">${isMeeting(svc) ? b('qr', 'Scan for an attendance QR on screen') : ''}${svc.kind === 'web' ? b('newtab', 'New tab', 'Ctrl+T', 'plus') : ''}${b('shot', 'Screenshot', '', 'camera')}${b('split', 'Split with another app')}${ext}${b('popout', 'Open in its own window', 'Ctrl+Shift+O')}${b('zoom', 'Make this app fill the window', 'Ctrl+M')}${b('close', 'Close', 'Ctrl+W')}</div>
     </header>
     <div class="tabstrip" hidden></div>
     <div class="body">${svc.kind === 'local' ? '<div class="local-root"></div>' : `<span class="ghost-glyph">${glyph(svc)}</span><div class="state" role="status" aria-live="polite"></div>`}</div>
@@ -387,7 +387,7 @@ function renderStatus(id) {
   const panel = (icon, title, text, actions) => `<div class="msg"><span class="msg-icon">${btnSvg(icon)}</span><h3>${title}</h3><p>${text}</p><div class="actions">${actions}</div></div>`;
   if (st === 'error') {
     const off = !navigator.onLine || info.code === -106;
-    const why = { '-105': 'Its address couldn’t be found.', '-118': 'The connection timed out.', '-102': 'The server refused the connection.', '-21': 'Your network changed.', '-100': 'The connection was closed.', '-101': 'The connection was reset.', '-109': 'The site is unreachable.', '-137': 'Its address couldn’t be looked up.' }[info.code] || 'The page didn’t load.';
+    const why = { '-105': 'Its address couldn’t be found.', '-118': 'The connection timed out.', '-102': 'Couldn’t reach this site. Check your internet.', '-21': 'Your network changed.', '-100': 'The connection was closed.', '-101': 'The connection was reset.', '-109': 'The site is unreachable.', '-137': 'Its address couldn’t be looked up.' }[info.code] || 'The page didn’t load.';
     box2.innerHTML = panel(off ? 'offline' : 'warn', off ? 'You’re offline' : `Couldn’t load ${esc(name)}`,
       off ? `${esc(name)} will reload by itself when your connection is back.` : `${why} Retrying automatically.<span class="code"></span>`,
       '<button class="btn primary" data-r="retry">Try again</button>');
@@ -408,7 +408,7 @@ function drawPaneStatus(id) {
   const el = paneEls.get(id); const chip = el && $('.pstat', el); if (!chip) return;
   const n = paneNotice(id); const st = status[id];
   const [text, tone] = n ? [n.kind === 'error' ? 'Sign-in needed' : 'Signing in…', n.kind === 'error' ? 'bad' : 'busy']
-    : st === 'loading' ? ['Loading…', 'busy'] : st === 'sleeping' ? ['Asleep', ''] : st === 'hung' ? ['Not responding', 'warn']
+    : st === 'loading' ? ['Loading…', 'busy'] : st === 'sleeping' ? ['Paused', ''] : st === 'hung' ? ['Not responding', 'warn']
       : st === 'crashed' ? ['Stopped', 'bad'] : st === 'error' ? [navigator.onLine ? 'Couldn’t load' : 'Offline', 'bad'] : ['', ''];
   chip.hidden = !text; chip.textContent = text; chip.className = `pstat ${tone}`;
 }
@@ -443,9 +443,8 @@ function buildSidebar() {
     const dl = tool('dlBtn', 'Activity and downloads (Ctrl+J)', 'Activity', 'download', (e) => { e.stopPropagation(); toggleDownloads(); }, { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
     dl.append(h('span', { class: 'badge', hidden: true }));
     $('#tools').append(
-      tool('shotBtn', 'Screenshot (Ctrl+Shift+S)', 'Screenshot', 'camera', (e) => { e.stopPropagation(); openShotMenu(e.currentTarget); }, { 'aria-haspopup': 'menu' }),
       dl,
-      tool('layoutsBtn', 'Layouts (Ctrl+Shift+L)', 'Layouts', 'layouts', (e) => { e.stopPropagation(); toggleMenu(undefined, e.detail === 0); }, { 'aria-haspopup': 'true', 'aria-expanded': 'false' }),
+      tool('layoutsBtn', 'Arrange apps side by side (Ctrl+Shift+L)', 'Layouts', 'layouts', (e) => { e.stopPropagation(); toggleMenu(undefined, e.detail === 0); }, { 'aria-haspopup': 'true', 'aria-expanded': 'false' }),
       tool('setBtn', 'Settings (Ctrl+,)', 'Settings', 'settings', () => toggleSettings()),
     );
     paintSideAvatar();
@@ -475,7 +474,7 @@ function updateSidebar() {
     const n = id === 'tasks' ? tasksDue : unread[id] || 0; const badge = $('.badge', b);
     badge.hidden = !n; badge.textContent = n > 99 ? '99+' : String(n);
     const sp = L.splits.find((x) => leaves(x.tile).includes(id));
-    const st = L.popped.includes(id) ? ' · in its own window' : status[id] === 'sleeping' ? ' · sleeping' : sp ? ` · in a split with ${leaves(sp.tile).filter((x) => x !== id).map((x) => BY[x]?.name).join(', ')}` : L.alive.includes(id) && !vis.includes(id) ? ' · open in the background' : '';
+    const st = L.popped.includes(id) ? ' · in its own window' : status[id] === 'sleeping' ? ' · paused' : sp ? ` · in a split with ${leaves(sp.tile).filter((x) => x !== id).map((x) => BY[x]?.name).join(', ')}` : L.alive.includes(id) && !vis.includes(id) ? ' · open in the background' : '';
     b.title = `${s.name}${st}${k < 9 ? `  (Ctrl+${k + 1})` : ''}${L.alive.includes(id) ? ' · middle-click to close' : ''}`;
   });
   for (const f of FILES) {
@@ -551,7 +550,7 @@ function openSplitMenu(id, anchor) {
 }
 function openShotMenu(anchor, paneId = null) {
   const f = paneId ? BY[paneId] : L.focused && shown().includes(L.focused) && !showHome() ? BY[L.focused] : null;
-  openPopover(anchor, `<h4>Screenshot</h4><div class="pick-list">${f ? `<button data-pick="app">${btnSvg('camera')}Just ${esc(f.name)}</button>` : ''}<button data-pick="area">${btnSvg('crop')}Select an area…</button>${paneId ? '' : `<button data-pick="all">${btnSvg('camera')}Everything on screen<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>S</kbd></button>`}<button data-pick="folder">${btnSvg('folder')}Open screenshots folder</button></div>`,
+  openPopover(anchor, `<h4>Screenshot</h4><div class="pick-list">${f ? `<button data-pick="app">${btnSvg('camera')}Just ${esc(f.name)}</button>` : ''}<button data-pick="area">${btnSvg('crop')}Select an area…</button><button data-pick="all">${btnSvg('camera')}Everything on screen<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>S</kbd></button><button data-pick="folder">${btnSvg('folder')}Open screenshots folder</button></div>`,
     (pick) => (pick === 'folder' ? hub.app('shots-folder') : pick === 'area' ? pickArea(f?.id) : takeShot(pick, f?.id)));
 }
 function showOverlay(html) {

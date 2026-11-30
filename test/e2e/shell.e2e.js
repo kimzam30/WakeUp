@@ -45,7 +45,7 @@ test('panes: pop out into a window and back', async () => {
   try {
     await w.page.click('#sidebar button[aria-label="Tasks"]');
     const before = w.app.windows().length;
-    await w.page.click(`${PANE('Tasks')} button[aria-label="Pop out into its own window"]`);
+    await w.page.click(`${PANE('Tasks')} button[aria-label="Open in its own window"]`);
     const pop = await w.app.waitForEvent('window');
     await pop.waitForLoadState();
     assert.match(pop.url(), /pop\.html/);
@@ -79,7 +79,7 @@ test('screenshot of one app is saved to the chosen folder', async () => {
   try {
     await w.page.evaluate((d) => hub.setSettings({ screenshotDir: d, screenshotCopy: false }), dir);
     await w.page.click('#sidebar button[aria-label="Timetable"]');
-    await w.page.click('#sidebar button[aria-label="Screenshot"]');
+    await w.page.click(`${PANE('Timetable')} button[aria-label="Screenshot"]`);
     await w.page.click('[data-pick="app"]');
     const deadline = Date.now() + 15000;
     while (!fs.readdirSync(dir).some((f) => f.endsWith('.png')) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 300));

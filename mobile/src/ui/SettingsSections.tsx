@@ -1,6 +1,7 @@
 // Settings' sections (the routes are src/app/settings/*): account and sync, notifications, timetable, apps,
 // appearance, privacy, about. Same words as the desktop app. Phones get a grouped list with a sub-page per
 // section; landscape tablets get sections on the left and details on the right.
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Pressable, View } from 'react-native';
 import Constants from 'expo-constants';
@@ -26,8 +27,8 @@ const AI: [string, string, string][] = [
 ];
 const ago = (iso: string | null) => { if (!iso) return 'not yet'; const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(); };
 
-export type SecId = 'sync' | 'notify' | 'timetable' | 'apps' | 'you' | 'privacy' | 'about';
-export const SECTIONS: [SecId, string, string][] = [['sync', 'Account and sync', 'cloud'], ['notify', 'Notifications', 'bell'], ['timetable', 'Timetable', 'cal'], ['apps', 'Apps', 'apps'], ['you', 'Appearance and you', 'palette'], ['privacy', 'Privacy & Legal', 'scale'], ['about', 'About', 'info']];
+export type SecId = 'sync' | 'notify' | 'timetable' | 'apps' | 'you' | 'privacy' | 'updates' | 'about';
+export const SECTIONS: [SecId, string, string][] = [['sync', 'Account and sync', 'cloud'], ['notify', 'Notifications', 'bell'], ['timetable', 'Timetable', 'cal'], ['apps', 'Apps', 'apps'], ['you', 'Appearance and you', 'palette'], ['privacy', 'Privacy & Legal', 'scale'], ['updates', 'Updates', 'download'], ['about', 'About', 'info']];
 
 export function SectionBody({ id }: { id: SecId }) {
   if (id === 'sync') return <SyncCard />;
@@ -36,6 +37,7 @@ export function SectionBody({ id }: { id: SecId }) {
   if (id === 'apps') return <AppsCard />;
   if (id === 'you') return <YouCard />;
   if (id === 'privacy') return <PrivacyCard />;
+  if (id === 'updates') return <UpdatesCard />;
   return <AboutCard />;
 }
 
@@ -54,7 +56,7 @@ function SyncCard() {
     <Card>
       {sync.signedIn ? <>
         <Row><Avatar sync={sync} size={40} /><View style={{ flex: 1 }}><Txt kind="headline">{sync.name || sync.email}</Txt><Txt kind="small" muted style={bad ? { color: c.bad } : undefined}>{sync.name ? `${sync.email} · ` : ''}{syncText}</Txt>
-          {sync.rejected ? <Txt kind="small" style={{ color: c.bad, marginTop: 4 }}>{`${n(sync.rejected, 'item')} couldn’t sync and stay on this device only${sync.refused?.length ? `: ${sync.refused.join(', ')}${sync.rejected > sync.refused.length ? '…' : ''}` : ''}.`}</Txt> : null}
+          {sync.rejected ? <Txt kind="small" style={{ color: c.bad, marginTop: 4 }}>{`${n(sync.rejected, 'item')} couldn’t be saved online, so ${sync.rejected === 1 ? 'it’s' : 'they’re'} only on this device${sync.refused?.length ? `: ${sync.refused.join(', ')}${sync.rejected > sync.refused.length ? '…' : ''}` : ''}.`}</Txt> : null}
           {sync.rejected ? <View style={{ alignItems: 'flex-start', marginTop: S(1) }}><Button small kind="plain" label="Try again" onPress={() => { retryRefused(); }} /></View> : null}</View></Row>
         <Divider />
         <View style={{ flexDirection: 'row', gap: S(2), padding: S(3), flexWrap: 'wrap' }}>
@@ -143,7 +145,7 @@ function AppsCard() {
               <Switch label={`Show ${a.name}`} value={s.apps.includes(a.id)} onChange={(on) => (on ? setSettings({ apps: [...s.apps, a.id] }) : hide(a))} />
             </SetRow>
             {a.id === 'teams' && s.apps.includes('teams') ? (
-              <SetRow title="Teams offline cache" desc="Off stops Teams’ black “Web page not available” screen. On lets Teams open a little faster.">
+              <SetRow title="Teams offline cache" desc="Leave this off if Teams shows a black “Web page not available” screen. On makes Teams open a little faster.">
                 <Switch label="Teams offline cache" value={!!s.teamsCache} onChange={(on) => setSettings({ teamsCache: on })} />
               </SetRow>
             ) : null}
@@ -303,14 +305,14 @@ function PrivacyCard() {
     <View style={{ gap: S(6) }}>
       <Card>
         {sync.signedIn ? <>
-          <SetRow title="Sign out everywhere" desc="Ends your WakeUp sign-in on every device, this one included. Others notice within an hour." stack={!wide}>
+          <SetRow title="Sign out everywhere" desc="Ends your WakeUp sign-in on every device, this one included. Other devices sign out within an hour." stack={!wide}>
             <Button small label="Sign out everywhere" onPress={everywhere} disabled={!on} />
           </SetRow>
           <Divider />
-          <SetRow title="Delete my cloud data" desc="Removes everything WakeUp stored for you in its database and signs out every device. Nothing on this device is deleted." stack={!wide}>
+          <SetRow title="Delete my cloud data" desc="Deletes your timetable, tasks and settings from WakeUp’s online storage and signs out every device. What’s on this device stays." stack={!wide}>
             <Button small kind="danger" label={busy ? 'Working…' : 'Delete my cloud data'} onPress={wipe} disabled={!on} />
           </SetRow>
-        </> : <SetRow title="Not signed in" desc="Nothing of yours is in WakeUp’s database from this device." />}
+        </> : <SetRow title="Not signed in" desc="Nothing from this device is in WakeUp’s online storage." />}
         {msg ? <Txt kind="small" style={{ color: msg.ok ? c.good : c.bad, paddingHorizontal: S(4), paddingBottom: S(4) }}>{msg.text}</Txt> : null}
       </Card>
       <Card>
@@ -328,7 +330,7 @@ function PrivacyCard() {
   );
 }
 
-function AboutCard() {
+function UpdatesCard() {
   const { wide } = useLayout();
   const u = useUpdate();
   const pct = Math.round(u.progress * 100);
@@ -349,7 +351,16 @@ function AboutCard() {
         </View>
       </SetRow>
       <Divider />
-      <SetRow title="Check for updates automatically" desc="Looks on GitHub a few times a day. Nothing installs until you tap Update."><Switch label="Check for updates automatically" value={u.auto} onChange={setAutoUpdate} /></SetRow>
+      <SetRow title="Check for updates automatically" desc="WakeUp looks for a new version a few times a day. Nothing installs until you tap Update now."><Switch label="Check for updates automatically" value={u.auto} onChange={setAutoUpdate} /></SetRow>
+    </Card>
+  );
+}
+
+function AboutCard() {
+  const { wide } = useLayout();
+  return (
+    <Card>
+      <SetRow title={`WakeUp ${Constants.expoConfig?.version ?? ''}`} desc="Updates are in Settings → Updates." stack={!wide}><Button small label="Updates" onPress={() => router.push('/settings/updates')} /></SetRow>
       <Divider />
       <SetRow title="Show the welcome tour again" desc="Your timetable and tasks stay as they are."><Button small label="Show" onPress={() => setOnboarded(false)} /></SetRow>
     </Card>

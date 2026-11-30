@@ -48,7 +48,7 @@ export async function checkForUpdate({ quiet = false } = {}): Promise<UpdateStat
     const r = await fetch(U.LATEST, { headers: { Accept: 'application/vnd.github+json', ...(etag ? { 'If-None-Match': etag } : {}) } });
     let json: unknown = null;
     if (r.status === 304 && cached) json = cached;
-    else if (r.ok) { etag = r.headers.get('etag'); json = cached = await r.json(); } else if (r.status !== 404) throw new Error(r.status === 403 ? 'GitHub is limiting update checks; try again later.' : `GitHub said ${r.status}`);
+    else if (r.ok) { etag = r.headers.get('etag'); json = cached = await r.json(); } else if (r.status !== 404) throw new Error(r.status === 403 ? 'Too many update checks for now. WakeUp tries again later.' : `Couldn’t check for updates (error ${r.status}). WakeUp tries again later.`);
     const rel = U.pick(json, 'apk');
     const checkedAt = Date.now(); kv.set('update.checkedAt', checkedAt);
     if (rel && U.isNewer(rel.version, st.current)) { release = rel; set({ phase: 'available', latest: rel.version, notes: rel.notes, page: rel.page, checkedAt, error: null }); }
@@ -66,9 +66,9 @@ export async function installUpdate() {
   try {
     set({ phase: 'downloading', progress: 0, verifying: false, error: null });
     const sums = await fetch(rel.sumsUrl);
-    if (!sums.ok) throw new Error(`Couldn’t get the checksums (${sums.status})`);
+    if (!sums.ok) throw new Error(`Couldn’t download the update’s safety check (error ${sums.status}). Try again later.`);
     const want = U.parseSums(await sums.text())[rel.name];
-    if (!want) throw new Error('The release has no checksum for the app.');
+    if (!want) throw new Error('This update can’t be checked for safety, so it wasn’t installed.');
     if (dir.exists) dir.delete();
     dir.create({ intermediates: true, idempotent: true });
     const dest = new File(dir, rel.name);
@@ -85,7 +85,7 @@ export async function installUpdate() {
     if (!file) { set({ phase: 'available', progress: 0 }); return; }
     set({ progress: 1, verifying: true });
     const got = await file.digest('SHA-256');
-    if (got.toLowerCase() !== want) { file.delete(); throw new Error('The download was damaged (checksum mismatch). Nothing was installed.'); }
+    if (got.toLowerCase() !== want) { file.delete(); throw new Error('The download was damaged, so it wasn’t installed. Try again.'); }
     apk = file;
     set({ phase: 'ready', progress: 1, verifying: false });
     await openInstaller(file);

@@ -97,7 +97,7 @@ Your sign-ins, timetable and tasks are kept.
 
 ### Updating
 
-WakeUp checks GitHub for a new version when it starts and every few hours. When one is out, a notice appears at the bottom of the sidebar: click **Update now**, then **Restart now**. Settings → About → Updates has the same buttons and an **auto-check** switch. Every download is checked against the release's checksums, which must carry WakeUp's release signature, before anything is replaced, and the old version is kept aside until the next start, so a failed update changes nothing.
+WakeUp checks GitHub for a new version when it starts and every few hours. When one is out, a notice appears at the bottom of the sidebar: click **Update now**, then **Restart now**. Settings → Updates has the same buttons and an **auto-check** switch. Every download is checked against the release's checksums, which must carry WakeUp's release signature, before anything is replaced, and the old version is kept aside until the next start, so a failed update changes nothing.
 
 One-click updates work for WakeUp installed with `scripts/install.sh` or run as an AppImage. When running from source, pull the latest code and run `npm run dist && bash scripts/install.sh` again.
 
@@ -105,7 +105,7 @@ One-click updates work for WakeUp installed with `scripts/install.sh` or run as 
 
 Download `WakeUp-<version>.apk` from the [latest release](https://github.com/kimzam30/WakeUp/releases/latest) on your phone or tablet and open it. Android asks once to allow installs from your browser or file manager. To build it yourself, see [Development](#development).
 
-After that, WakeUp updates itself: when a new version is out, Today shows a banner. Tap **Update now** and Android's installer opens with one **Install** button (the first time, it asks you to allow installs from WakeUp). Settings → About has a **Check for updates** button.
+After that, WakeUp updates itself: when a new version is out, Today shows a banner. Tap **Update now** and Android's installer opens with one **Install** button (the first time, it asks you to allow installs from WakeUp). Settings → Updates has a **Check for updates** button.
 
 ## Using WakeUp
 
@@ -172,7 +172,7 @@ Open with `Ctrl+,`, the sliders icon in the sidebar, or **Settings…** in the t
 | Timetable | Reminder before each class: off / 5 / 10 / 15 minutes | 10 minutes |
 | | Weeks start on Monday or Sunday | Monday |
 | | Export / import timetable | |
-| Performance | Sleep apps you can't see after: never / 5 / 10 / 30 / 60 minutes | 10 minutes |
+| Performance | Pause hidden apps to save memory: never / 5 / 10 / 30 / 60 minutes | 10 minutes |
 | | Count time hidden in the tray | on |
 | | One Outlook for Mail and Calendar (saves about 200 MB) | off |
 | Downloads & screenshots | Download folder | `~/Downloads` |

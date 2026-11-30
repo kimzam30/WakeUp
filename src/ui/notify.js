@@ -98,7 +98,7 @@ hub.onDownload((d) => {
     showNotice({ id, kind: 'success', title: `Downloaded ${cur.name}`, detail: 'Saved to your downloads folder.',
       actions: [...(cur.viewable ? [{ label: 'View', run: () => hub.viewDownload(d.id, 'beside') }] : [{ label: 'Open', run: () => hub.download(d.id, 'open') }]), { label: 'Show in folder', run: () => hub.download(d.id, 'show') }] });
   } else if (cur.state === 'interrupted' && was !== 'interrupted') {
-    showNotice({ id, kind: 'error', title: `${cur.name || 'A download'} didn’t finish`, detail: 'The connection dropped or the file moved on the server.', actions: [{ label: 'Try again', run: () => hub.download(d.id, 'retry') }] });
+    showNotice({ id, kind: 'error', title: `${cur.name || 'A download'} didn’t finish`, detail: 'The connection dropped, or the file is no longer there.', actions: [{ label: 'Try again', run: () => hub.download(d.id, 'retry') }] });
   } else if (cur.state === 'cancelled') dismissNotice(id);
 });
 

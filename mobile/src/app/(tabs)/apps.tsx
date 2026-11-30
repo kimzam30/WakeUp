@@ -51,7 +51,7 @@ function googleBlocked(app: WebApp) {
   if (Date.now() - googleAsked < 3000) return; // one page can try several times in a row
   googleAsked = Date.now();
   const custom = getState().settings.customApps.find((a) => a.id === baseOf(app.id));
-  Alert.alert('Use email to sign in', `Google doesn’t allow signing in from inside other apps. In ${app.name}, choose to continue with your email instead, or use ${app.name} in your browser.`,
+  Alert.alert('Sign in with your email', `Google blocks “Continue with Google” inside other apps. In ${app.name}, choose to continue with your email, or open ${app.name} in your browser.`,
     custom ? [ // your own app (NotebookLM, say): offer to always open it in Chrome from now on
       { text: 'Always open in browser', onPress: () => { const s = getState().settings; setSettings({ customApps: s.customApps.map((a) => (a.id === custom.id ? { ...a, external: true } : a)) }); closeApp(app.id); openApp(custom.id); } },
       { text: 'Open in browser', onPress: () => openOutside(app.url) }, { text: 'OK', style: 'cancel' },

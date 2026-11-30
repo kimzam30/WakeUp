@@ -64,7 +64,7 @@ test('a damaged download changes nothing', async () => {
   await up.check();
   await up.install();
   assert.equal(up.state().phase, 'error');
-  assert.match(up.state().error, /checksum/);
+  assert.match(up.state().error, /damaged/);
   assert.match(fs.readFileSync(path.join(lib, 'wakeup'), 'utf8'), /old/);
   assert.equal(fs.existsSync(`${lib}.new`), false);
   fs.rmSync(dir, { recursive: true, force: true });
