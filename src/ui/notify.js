@@ -1,5 +1,5 @@
 'use strict';
-/* global hub, $, h, esc, btnSvg, BY, DL, status, statusInfo, visible, renderStatus, openPane */
+/* global hub, $, h, esc, btnSvg, BY, DL, status, statusInfo, visible, renderStatus, openPane, renderDownloads */
 /* eslint-disable no-unused-vars */
 // Notices: one clear place for what's happening. Progress (downloads, signing in), results (saved, copied, downloaded)
 // and errors (with what to do next). They live at the bottom of the sidebar, which web pages never cover.
@@ -17,6 +17,8 @@ function showNotice(n) {
   clearTimeout(prev?.timer);
   const next = { ...prev, ...n, id, ts: Date.now() };
   NOTICES.set(id, next);
+  // something new started: nudge the Activity button, where it shows
+  if (isLive(next) && !(prev && isLive(prev))) { const b = $('#dlBtn'); b?.classList.remove('bump'); void b?.offsetWidth; b?.classList.add('bump'); }
   // sticky ones wait for you (they ask you something)
   if (NOTICE_LIFE[next.kind] && !next.sticky) next.timer = setTimeout(() => dismissNotice(id), NOTICE_LIFE[next.kind]);
   drawNotices();
@@ -30,38 +32,49 @@ function dismissNotice(id) {
 }
 const paneNotice = (id) => [...NOTICES.values()].reverse().find((n) => n.pane === id && (n.kind === 'busy' || n.kind === 'progress' || n.kind === 'error'));
 
+// Things still happening (downloads, signing in, an update downloading) live in Activity (the sidebar button and its
+// panel, settings.js), so they don't stack up here. The sidebar shows what just happened and what needs you.
+const isLive = (n) => n.kind === 'progress' || n.kind === 'busy';
+const liveNotices = () => [...NOTICES.values()].filter(isLive).sort((a, b) => a.ts - b.ts);
+
 function drawNotices() {
-  const box = $('#notices'); if (!box) return;
-  const list = [...NOTICES.values()].sort((a, b) => (a.kind === 'error') - (b.kind === 'error') || a.ts - b.ts).slice(-4); // newest at the bottom, errors last
-  box.hidden = !list.length;
-  // Progress ticks (4 a second) only change text and bars: patch those in place, so a button you're pressing isn't
-  // swapped out under the pointer. Rebuild only when the set of notices, their kinds or their buttons change.
+  const box = $('#notices');
+  if (box) {
+    const list = [...NOTICES.values()].filter((n) => !isLive(n)).sort((a, b) => (a.kind === 'error') - (b.kind === 'error') || a.ts - b.ts).slice(-4); // newest at the bottom, errors last
+    box.hidden = !list.length;
+    drawNoticeList(box, list);
+  }
+  if (typeof renderDownloads === 'function') renderDownloads(); // Activity: its button and, when open, its panel
+}
+
+// Draws notices as cards into `box`. Progress ticks (4 a second) only change text and bars: those are patched in place,
+// so a button you're pressing isn't swapped out under the pointer. Rebuilt only when the set of notices, their kinds or
+// their buttons change.
+function drawNoticeList(box, list) {
   const sig = list.map((n) => `${n.id}|${n.kind}|${n.detail ? 1 : 0}|${n.progress != null ? (n.progress < 0 ? -1 : 1) : 0}|${(n.actions || []).map((a) => a.label).join(',')}`).join('\n');
   if (sig === box.dataset.sig && box.children.length === list.length) {
-    list.forEach((n, i) => {
-      const el = box.children[i];
-      $('.n-title', el).textContent = n.title;
-      if (n.detail) $('.n-detail', el).textContent = n.detail;
-      const bar = $('.n-bar i', el); if (bar && n.progress >= 0) bar.style.width = `${Math.round(n.progress * 100)}%`;
-      el.title = [n.title, n.detail].filter(Boolean).join('\n');
-    });
+    list.forEach((n, i) => fillNotice(box.children[i], n));
     return;
   }
   box.dataset.sig = sig;
   box.replaceChildren(...list.map((n) => {
-    const el = h('div', { class: `notice ${n.kind}`, role: n.kind === 'error' ? 'alert' : 'status', title: [n.title, n.detail].filter(Boolean).join('\n') },
+    const el = h('div', { class: `notice ${n.kind}`, role: n.kind === 'error' ? 'alert' : 'status' },
       `<span class="n-ico${n.kind === 'busy' ? ' spin' : ''}">${btnSvg(NOTICE_ICON[n.kind] || 'info')}</span>
        <div class="n-main"><div class="n-title"></div>${n.detail ? '<div class="n-detail"></div>' : ''}
          ${n.progress != null ? `<div class="n-bar${n.progress < 0 ? ' indeterminate' : ''}"><i></i></div>` : ''}
          ${n.actions?.length ? `<div class="n-acts">${n.actions.map((a, i) => `<button class="link" data-i="${i}">${esc(a.label)}</button>`).join('')}</div>` : ''}</div>
        <button class="n-x" aria-label="Dismiss">${btnSvg('close')}</button>`);
-    $('.n-title', el).textContent = n.title;
-    if (n.detail) $('.n-detail', el).textContent = n.detail;
-    const bar = $('.n-bar i', el); if (bar && n.progress >= 0) bar.style.width = `${Math.round(n.progress * 100)}%`;
+    fillNotice(el, n);
     el.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const a = (NOTICES.get(n.id) || n).actions[Number(b.dataset.i)]; a.run(); if (!a.keep) dismissNotice(n.id); }));
     $('.n-x', el).onclick = () => dismissNotice(n.id);
     return el;
   }));
+}
+function fillNotice(el, n) {
+  $('.n-title', el).textContent = n.title;
+  if (n.detail) $('.n-detail', el).textContent = n.detail;
+  const bar = $('.n-bar i', el); if (bar && n.progress >= 0) bar.style.width = `${Math.round(n.progress * 100)}%`;
+  el.title = [n.title, n.detail].filter(Boolean).join('\n');
 }
 
 // ---------- sources ----------

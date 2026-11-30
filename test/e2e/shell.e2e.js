@@ -93,8 +93,18 @@ test('screenshot of one app is saved to the chosen folder', async () => {
 test('downloads panel, sidebar collapse and a small window all work', async () => {
   const w = await launch();
   try {
-    await w.page.click('#sidebar button[aria-label="Downloads"]');
+    // something in progress shows in Activity, not in the sidebar's notices; a result shows in the sidebar
+    await w.page.evaluate(() => { showNotice({ id: 't-live', kind: 'progress', title: 'Testing progress', progress: 0.5 }); showNotice({ id: 't-done', kind: 'success', title: 'Testing done' }); });
+    assert.equal(await w.page.locator('#notices .notice.progress').count(), 0);
+    assert.equal(await w.page.locator('#notices .notice.success').count(), 1);
+    assert.equal(await w.page.textContent('#dlBtn .badge'), '1');
+    await w.page.click('#sidebar button[aria-label="Activity"]');
     assert.ok(await w.page.isVisible('#downloads'));
+    assert.ok(await w.page.isVisible('#actNow .notice.progress'));
+    await w.page.evaluate(() => showNotice({ id: 't-live', kind: 'progress', title: 'Testing progress', progress: 0.8 }));
+    assert.equal(await w.page.evaluate(() => document.querySelector('#actNow .n-bar i').style.width), '80%');
+    await w.page.evaluate(() => dismissNotice('t-live'));
+    assert.ok(await w.page.isHidden('#actNow'));
     await w.page.keyboard.press('Escape');
     await w.page.click('#sidebar button[aria-label="Collapse the sidebar"]');
     await w.page.waitForFunction(() => hub.init().then((s) => s.settings.compact === true));
