@@ -1,6 +1,6 @@
 {
   "name": "wakeup",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "description": "Your learning site, Outlook, Teams, your timetable and tasks in one calm window",
   "main": "src/main.js",
   "scripts": {
