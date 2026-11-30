@@ -440,7 +440,7 @@ function buildSidebar() {
       home,
     );
     $('#sideToggle').onclick = toggleSidebar;
-    const dl = tool('dlBtn', 'Downloads (Ctrl+J)', 'Downloads', 'download', (e) => { e.stopPropagation(); toggleDownloads(); }, { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
+    const dl = tool('dlBtn', 'Activity and downloads (Ctrl+J)', 'Activity', 'download', (e) => { e.stopPropagation(); toggleDownloads(); }, { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
     dl.append(h('span', { class: 'badge', hidden: true }));
     $('#tools').append(
       tool('shotBtn', 'Screenshot (Ctrl+Shift+S)', 'Screenshot', 'camera', (e) => { e.stopPropagation(); openShotMenu(e.currentTarget); }, { 'aria-haspopup': 'menu' }),

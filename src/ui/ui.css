@@ -725,6 +725,9 @@ code.path { font: 0.9231rem/1.4 ui-monospace, "Ubuntu Mono", monospace; color: v
 .dl-bar.indeterminate i { animation: slide 1.2s var(--ease) infinite; left: -30%; }
 .dl-act { display: flex; align-items: center; gap: 2px; flex: none; }
 .dl-act .view { height: 2rem; padding: 0 0.7692rem; margin-right: 2px; }
+.act-now { border-bottom: 1px solid var(--line); padding-bottom: 0.4615rem; }
+.act-list { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0.6154rem; }
+.act-list .notice { box-shadow: none; animation: none; }
 .dl-empty { margin: 0.3077rem 1.0769rem 1.0769rem; color: var(--muted); font-size: 0.9615rem; line-height: 1.5; }
 
 @media (prefers-color-scheme: dark) { .ov-back { background: rgba(0, 0, 0, .5); } .sheet-back { background: rgba(0, 0, 0, .45); } }

@@ -1,6 +1,6 @@
 // Toasts (docs/DESIGN.md → Toast): a glass pill that drops from the top with an icon, one line and an optional
 // action (Undo, Open). It stays 4 s, or until you swipe it up. Progress (an update download) shows in the same pill.
-// One at a time: a new toast replaces the one on screen.
+// Two at most: a result (Undo) and something in progress, each replacing only its own kind.
 import { useEffect, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,36 +12,47 @@ import { Icon } from './Icon';
 import { R, S, T, useTheme } from './theme';
 import { haptic } from '../lib/haptics';
 
-export type ToastSpec = { id?: string; icon?: string; text: string; action?: { label: string; run: () => void }; ms?: number; progress?: number; tone?: 'bad' };
+export type ToastSpec = { id?: string; icon?: string; text: string; action?: { label: string; run: () => void }; ms?: number; progress?: number; tone?: 'bad'; live?: boolean };
 type Shown = ToastSpec & { id: string; at: number };
+type Slot = 'result' | 'live';
 
-let current: Shown | null = null;
-let last: Shown | null = null; // still drawn while it slides away
+// Two pills: what just happened (Done · Undo, Saved) on top, and below it what's still going on (an update downloading,
+// the QR scanner). A toast with progress, or live: true, goes in the second. Each slot holds one; a new toast replaces
+// the one in its own slot only, so an Undo never knocks an update's progress away, or the other way round.
+const slots: Record<Slot, { current: Shown | null; last: Shown | null; timer: ReturnType<typeof setTimeout> | null}> = {
+  result: { current: null, last: null, timer: null },
+  live: { current: null, last: null, timer: null },
+};
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
-let timer: ReturnType<typeof setTimeout> | null = null;
-let swiped: string | null = null; // the progress toast you swiped away (toastFree)
+let swiped: string | null = null; // a live toast you swiped away (toastFree)
+const slotOf = (spec: ToastSpec): Slot => (spec.live || spec.progress != null ? 'live' : 'result');
 
 export function toast(spec: ToastSpec): string {
   const id = spec.id ?? Math.random().toString(36).slice(2);
-  const same = current?.id === id;
+  const sl = slots[slotOf(spec)];
+  const same = sl.current?.id === id;
   if (id !== swiped) swiped = null;
-  current = { ...spec, id, at: same && current ? current.at : Date.now() };
-  last = current;
-  if (timer) clearTimeout(timer);
+  sl.current = { ...spec, id, at: same && sl.current ? sl.current.at : Date.now() };
+  sl.last = sl.current;
+  if (sl.timer) clearTimeout(sl.timer);
+  sl.timer = null;
   // progress stays until it's replaced or dismissed
-  if (spec.progress == null) timer = setTimeout(() => dismissToast(id), spec.ms ?? 4000);
+  if (spec.progress == null) sl.timer = setTimeout(() => dismissToast(id), spec.ms ?? 4000);
   if (!same) AccessibilityInfo.announceForAccessibility(spec.text);
   emit();
   return id;
 }
-// Repeating toasts (progress) ask first: false while another toast is up, or after you swiped this one away
-// (until a different toast has shown since)
-export const toastFree = (id: string) => (current ? current.id === id : swiped !== id);
+// Repeating live toasts (progress ticks) ask first: false after you swiped this one away
+export const toastFree = (id: string) => slots.live.current?.id === id || swiped !== id;
 export function dismissToast(id?: string, byUser = false) {
-  if (!current || (id && current.id !== id)) return;
-  swiped = byUser ? current.id : null;
-  current = null; if (timer) clearTimeout(timer); timer = null; emit();
+  for (const k of ['result', 'live'] as const) {
+    const sl = slots[k];
+    if (!sl.current || (id && sl.current.id !== id)) continue;
+    if (k === 'live') swiped = byUser ? sl.current.id : null;
+    sl.current = null; if (sl.timer) clearTimeout(sl.timer); sl.timer = null;
+  }
+  emit();
 }
 // "Task deleted · Undo": the change is already made; Undo puts it back
 export function undoToast(text: string, undo: () => void, icon = 'check') {
@@ -49,12 +60,24 @@ export function undoToast(text: string, undo: () => void, icon = 'check') {
 }
 
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
-const snapshot = () => current;
+const resultSnap = () => slots.result.current;
+const liveSnap = () => slots.live.current;
 
+// Both pills, stacked under the status bar
 export function ToastHost() {
-  const live = useSyncExternalStore(subscribe, snapshot, snapshot);
-  const t = live ?? last;
   const insets = useSafeAreaInsets();
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + S(2), left: S(4), right: S(4), alignItems: 'center', gap: S(2) }}>
+      <Pill slot="result" />
+      <Pill slot="live" />
+    </View>
+  );
+}
+
+function Pill({ slot }: { slot: Slot }) {
+  const snap = slot === 'live' ? liveSnap : resultSnap;
+  const live = useSyncExternalStore(subscribe, snap, snap);
+  const t = live ?? slots[slot].last;
   const { c } = useTheme();
   const reduce = useReducedMotion();
   const y = useSharedValue(-140);
@@ -74,13 +97,13 @@ export function ToastHost() {
     onUpdate: (e) => { 'worklet'; y.set(e.translationY < 0 ? e.translationY : e.translationY * 0.2); },
     onDeactivate: (e) => {
       'worklet';
-      if (e.translationY < -24 || e.velocityY < -500) { scheduleOnRN(dismissToast, undefined, true); return; }
+      if (e.translationY < -24 || e.velocityY < -500) { scheduleOnRN(dismissToast, t?.id, true); return; }
       y.set(withSpring(0, { duration: 400, dampingRatio: 1 }));
     },
   });
   const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }));
   return (
-    <Animated.View pointerEvents={shown ? 'box-none' : 'none'} style={[{ position: 'absolute', top: insets.top + S(2), left: S(4), right: S(4), alignItems: 'center' }, style]}>
+    <Animated.View pointerEvents={shown ? 'box-none' : 'none'} style={[{ alignSelf: 'stretch', alignItems: 'center', display: t ? 'flex' : 'none' }, shown ? null : { position: 'absolute', top: 0, left: 0, right: 0 } /* leaving: out of the stack, so the other pill doesn't jump */, style]}>
       {t ? (
         <GestureDetector gesture={pan}>
           <Glass radius={R.pill} style={{ maxWidth: 520, minWidth: 220 }}>

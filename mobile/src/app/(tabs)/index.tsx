@@ -234,17 +234,22 @@ function UpdateRow() {
     const text = u.verifying ? `Checking WakeUp ${u.latest}…` : u.progress < 0 ? `Downloading WakeUp ${u.latest}…` : `Downloading WakeUp ${u.latest}… ${Math.round(u.progress * 100)}%`;
     toast({ id: 'update', icon: 'download', text, progress: Math.max(0, u.progress), action: u.verifying ? undefined : { label: 'Cancel', run: cancelUpdate } });
   }, [downloading, u.progress, u.latest, u.verifying]);
-  const show = (u.phase === 'available' && u.latest !== u.skipped) || u.phase === 'ready';
+  const show = (u.phase === 'available' && u.latest !== u.skipped) || u.phase === 'ready' || downloading;
   if (!show) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: S(3), padding: S(3), paddingLeft: S(4), borderRadius: R.card, borderCurve: 'continuous', borderWidth: 1, borderColor: c.line }}>
       <Icon name="download" size={20} color={c.accentText} />
       <View style={{ flex: 1 }}>
-        <Txt kind="headline">{u.phase === 'ready' ? `WakeUp ${u.latest} is ready` : `WakeUp ${u.latest} is out`}</Txt>
-        {u.phase === 'available' && u.notes ? <Txt kind="small" muted numberOfLines={1}>{u.notes.split('\n').filter(Boolean)[0]}</Txt> : null}
+        <Txt kind="headline">{downloading ? (u.verifying ? `Checking WakeUp ${u.latest}…` : `Downloading WakeUp ${u.latest}…`) : u.phase === 'ready' ? `WakeUp ${u.latest} is ready` : `WakeUp ${u.latest} is out`}</Txt>
+        {downloading ? (
+          <View style={{ height: 3, marginTop: S(2), borderRadius: 2, backgroundColor: c.lineStrong, overflow: 'hidden' }}>
+            <View style={{ height: 3, width: `${Math.round(Math.max(0, u.progress) * 100)}%`, backgroundColor: c.accent }} />
+          </View>
+        ) : u.phase === 'available' && u.notes ? <Txt kind="small" muted numberOfLines={1}>{u.notes.split('\n').filter(Boolean)[0]}</Txt> : null}
       </View>
       {u.phase === 'available' ? <Button small kind="plain" label="Later" onPress={skipUpdate} /> : null}
-      <Button small kind="primary" label={u.phase === 'ready' ? 'Install' : 'Update'} onPress={() => { installUpdate(); }} />
+      {downloading ? (u.verifying ? null : <Button small kind="plain" label="Cancel" onPress={cancelUpdate} />)
+        : <Button small kind="primary" label={u.phase === 'ready' ? 'Install' : 'Update'} onPress={() => { installUpdate(); }} />}
     </View>
   );
 }

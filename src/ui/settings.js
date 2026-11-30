@@ -1,5 +1,5 @@
 'use strict';
-/* global LookCore, Legal, hub, $, h, svg, S16, btnSvg, esc, glyph, APPS, SV, SET, META, DL, render, commit, L, settingsOpen:writable, dlOpen:writable, menuOpen, toggleMenu, applyPayload, KEYS_HTML, closePopover, closeOverlay */
+/* global LookCore, Legal, hub, $, h, svg, S16, btnSvg, esc, glyph, APPS, SV, SET, META, DL, render, commit, L, settingsOpen:writable, dlOpen:writable, menuOpen, liveNotices, drawNoticeList, toggleMenu, applyPayload, KEYS_HTML, closePopover, closeOverlay */
 // Settings page (Ctrl+,) and Downloads panel (Ctrl+J). Every change goes to main, which validates,
 // applies and sends the result back through applyPayload().
 
@@ -446,23 +446,32 @@ function toggleDownloads(open = !dlOpen) {
   if (open) { renderDownloads(); ($('#downloads .dl button') || $('#downloads button'))?.focus(); }
   render();
 }
+// Activity: the sidebar button shows how much is still going on (downloads, signing in, an update) with a ring for
+// the downloads' progress; its panel lists those, then recent downloads.
+const otherLive = () => (typeof liveNotices === 'function' ? liveNotices().filter((n) => !n.id.startsWith('dl:')) : []);
 function renderDlButton() {
   const b = $('#dlBtn'); if (!b) return;
-  const act = activeDl();
+  const act = activeDl(); const other = otherLive();
   const sized = act.filter((d) => d.total > 0); // a file of unknown size can't count toward the ring
   const total = sized.reduce((a, d) => a + d.total, 0); const got = sized.reduce((a, d) => a + Math.min(d.received, d.total), 0);
-  b.classList.toggle('busy', act.length > 0);
-  b.style.setProperty('--p', total ? String(got / total) : '0.15');
-  const badge = $('.badge', b); badge.hidden = !act.length; badge.textContent = String(act.length);
-  b.title = act.length ? `Downloading ${act.length} file${act.length > 1 ? 's' : ''} (Ctrl+J)` : 'Downloads (Ctrl+J)';
+  const withBar = other.filter((n) => n.progress >= 0); // otherwise an update download fills the ring
+  const p = total ? got / total : withBar.length ? withBar.reduce((a, n) => a + n.progress, 0) / withBar.length : 0.15;
+  const count = act.length + other.length;
+  b.classList.toggle('busy', count > 0);
+  b.style.setProperty('--p', String(p));
+  const badge = $('.badge', b); badge.hidden = !count; badge.textContent = String(count);
+  b.title = count ? `${count} thing${count > 1 ? 's' : ''} in progress (Ctrl+J)` : 'Activity and downloads (Ctrl+J)';
 }
 function renderDownloads() {
   renderDlButton();
   const el = $('#downloads'); if (!dlOpen) return;
+  const now = otherLive();
+  let nowBox = $('#actNow');
   const list = dlList();
   // same rows in the same states: only sizes and bars moved, so patch them instead of rebuilding (keeps buttons clickable)
   const sig = list.map((d) => `${d.id}|${d.state}|${d.missing ? 1 : 0}|${d.total ? 1 : 0}`).join(',');
-  if (sig === el.dataset.sig && list.length) {
+  if (sig === el.dataset.sig && nowBox) {
+    nowBox.hidden = !now.length; drawNoticeList($('.act-list', nowBox), now);
     for (const d of list) {
       const row = el.querySelector(`.dl[data-id="${CSS.escape(d.id)}"]`); if (!row) continue;
       if (d.state === 'progressing' || d.state === 'paused') $('.dl-sub', row).textContent = d.total ? `${fmtSize(d.received)} of ${fmtSize(d.total)}` : fmtSize(d.received);
@@ -472,7 +481,8 @@ function renderDownloads() {
   }
   el.dataset.sig = sig;
   const btn = (act, label, icon) => `<button class="hbtn" data-act="${act}" title="${label}" aria-label="${label}">${svg(S16(icon), '0 0 16 16', 'none')}</button>`;
-  el.innerHTML = `<div class="dl-head"><h4>Downloads</h4><button class="btn small" data-act="folder">Open folder</button>${list.some((d) => !['progressing', 'paused'].includes(d.state)) ? '<button class="btn small" data-act="clear">Clear</button>' : ''}</div>
+  el.innerHTML = `<div class="act-now" id="actNow"${now.length ? '' : ' hidden'}><div class="dl-head"><h4>In progress</h4></div><div class="act-list"></div></div>
+    <div class="dl-head"><h4>Downloads</h4><button class="btn small" data-act="folder">Open folder</button>${list.some((d) => !['progressing', 'paused'].includes(d.state)) ? '<button class="btn small" data-act="clear">Clear</button>' : ''}</div>
     ${list.length ? `<div class="dl-list">${list.map((d) => {
       const ext = (d.name.match(/\.([a-z0-9]{1,4})$/i)?.[1] || 'file').toUpperCase();
       const live = d.state === 'progressing' || d.state === 'paused';
@@ -486,6 +496,7 @@ function renderDownloads() {
         <div class="dl-main"><div class="dl-name" title="${esc(d.path || d.name)}">${esc(d.name)}</div><div class="dl-sub">${esc(sub)}</div>${live ? '<div class="dl-bar"><i></i></div>' : ''}</div>
         <div class="dl-act">${acts}</div></div>`;
     }).join('')}</div>` : `<p class="dl-empty">Files you download from your apps go to your Downloads folder and show up here.</p>`}`;
+  nowBox = $('#actNow'); drawNoticeList($('.act-list', nowBox), now);
   el.querySelectorAll('.dl').forEach((row) => {
     const d = DL.get(row.dataset.id); const bar = $('.dl-bar i', row);
     if (bar) bar.style.width = d.total ? `${Math.min(100, (100 * d.received) / d.total)}%` : '30%';

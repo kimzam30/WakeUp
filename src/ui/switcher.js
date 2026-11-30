@@ -20,7 +20,7 @@ function switcherItems() {
       { k: 'split-with', label: `Split ${focused.name} with…`, hint: 'Action', icon: btnSvg('split'), run: () => openSplitMenu(focused.id) },
       { k: 'pop', label: `Pop out ${focused.name}`, hint: 'Ctrl+Shift+O', icon: btnSvg('popout'), run: () => popOut(focused.id) },
     ] : []),
-    { k: 'downloads', label: 'Downloads', hint: 'Ctrl+J', icon: btnSvg('download'), run: () => toggleDownloads(true) },
+    { k: 'downloads', label: 'Activity and downloads', hint: 'Ctrl+J', icon: btnSvg('download'), run: () => toggleDownloads(true) },
     { k: 'settings', label: 'Settings', hint: 'Ctrl+,', icon: btnSvg('settings'), run: () => toggleSettings(true) },
     { k: 'help', label: 'Keyboard shortcuts', hint: 'Ctrl+/', icon: btnSvg('help'), run: openHelp },
   );

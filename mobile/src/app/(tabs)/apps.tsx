@@ -115,7 +115,7 @@ export default function Apps() {
   const stopQr = useCallback(() => { setQrOn((id) => { if (id) refs.current[id]?.injectJavaScript(stopScanScript()); return null; }); dismissToast('qr'); }, []);
   const startQr = (id: string) => {
     haptic('tap'); setQrOn(id); refs.current[id]?.injectJavaScript(startScanScript());
-    toast({ id: 'qr', icon: 'qr', text: 'Looking for an attendance QR on screen…', ms: 600000, action: { label: 'Stop', run: stopQr } });
+    toast({ id: 'qr', icon: 'qr', text: 'Looking for an attendance QR on screen…', ms: 600000, live: true, action: { label: 'Stop', run: stopQr } });
   };
   const onPageMessage = useCallback((id: string, data: string) => {
     let m: { wakeupQr?: string; wakeupQrTimeout?: boolean }; try { m = JSON.parse(data); } catch { return; }
