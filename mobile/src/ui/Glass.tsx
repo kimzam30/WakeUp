@@ -24,11 +24,12 @@ export function GlassLayer({ children, overlay }: { children: ReactNode; overlay
   );
 }
 
-export function Glass({ children, style, radius }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius: number }) {
+// fill: the tint (sheets use the stronger glassSheet). flatBottom: square bottom corners, for a sheet that rises from the edge.
+export function Glass({ children, style, radius, fill, flatBottom }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius: number; fill?: string; flatBottom?: boolean }) {
   const { c, dark } = useTheme();
   const target = useContext(Ctx);
   return (
-    <View style={[{ borderRadius: radius, borderCurve: 'continuous', overflow: 'hidden', boxShadow: c.glassShadow }, style]}>
+    <View style={[{ borderRadius: radius, borderBottomLeftRadius: flatBottom ? 0 : radius, borderBottomRightRadius: flatBottom ? 0 : radius, borderCurve: 'continuous', overflow: 'hidden', boxShadow: c.glassShadow }, style]}>
       <BlurView
         blurTarget={target ?? undefined}
         blurMethod={target ? 'dimezisBlurViewSdk31Plus' : 'none'}
@@ -37,7 +38,7 @@ export function Glass({ children, style, radius }: { children?: ReactNode; style
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
       />
       {/* tint and hairline on top of the blur, so the bar reads on photos, white pages and black ones alike */}
-      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.glass, borderRadius: radius, borderCurve: 'continuous', borderWidth: 1, borderColor: c.glassLine }} />
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: fill ?? c.glass, borderRadius: radius, borderBottomLeftRadius: flatBottom ? 0 : radius, borderBottomRightRadius: flatBottom ? 0 : radius, borderCurve: 'continuous', borderWidth: 1, borderBottomWidth: flatBottom ? 0 : 1, borderColor: c.glassLine }} />
       {children}
     </View>
   );

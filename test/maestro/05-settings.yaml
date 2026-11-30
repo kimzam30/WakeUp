@@ -42,8 +42,11 @@ name: settings
 - assertVisible: "Privacy policy"
 - assertNotVisible: "Who we are"
 - back
-- tapOn: "About"
+- tapOn: "Updates"
 - assertVisible: "Check for updates automatically"
+- back
+- tapOn: "About"
+- assertVisible: "Show the welcome tour again"
 - back
 - back
 - assertVisible: "Customize Today"

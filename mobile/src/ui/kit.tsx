@@ -12,6 +12,7 @@ import { haptic } from '../lib/haptics';
 import { useDragToClose } from './motion';
 import { Icon } from './Icon';
 import { R, S, T, useTheme } from './theme';
+import { Glass } from './Glass';
 
 export type Size = 'cover' | 'compact' | 'medium' | 'expanded';
 // Size classes from Material's window guidance, by width AND height, plus the Z Flip cover screen.
@@ -103,13 +104,16 @@ export function Section({ title, action, children }: { title: string; action?: R
 }
 
 type BtnKind = 'primary' | 'secondary' | 'plain' | 'danger';
+// 36 dp controls reach the 44 dp touch target with 4 dp of invisible slop above and below (v4 Phase 6)
+export const TALL = { top: 4, bottom: 4 };
+
 export function Button({ label, icon, kind = 'secondary', onPress, disabled, style, small, full }: { label: string; icon?: string; kind?: BtnKind; onPress?: () => void; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean; full?: boolean }) {
   const { c } = useTheme();
   const bg = kind === 'primary' ? c.accent : kind === 'secondary' ? c.sunken : 'transparent';
   const fg = kind === 'primary' ? c.accentInk : kind === 'danger' ? c.bad : kind === 'plain' ? c.accentText : c.text;
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
+      accessibilityRole="button" accessibilityLabel={label} disabled={disabled} hitSlop={small ? TALL : undefined}
       onPress={() => { haptic('tap'); onPress?.(); }}
       style={({ pressed }) => [{
         minHeight: small ? 36 : 48, paddingHorizontal: small ? S(3) : S(5), borderRadius: R.pill, backgroundColor: bg,
@@ -176,7 +180,7 @@ export function Segmented<V extends string | number>({ value, options, onChange,
       {options.map(([v, l]) => {
         const on = v === value;
         return (
-          <Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => { haptic('tap'); onChange(v); }}
+          <Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{ checked: on }} hitSlop={TALL} onPress={() => { haptic('tap'); onChange(v); }}
             style={{ minHeight: 36, paddingHorizontal: S(3), borderRadius: R.pill, justifyContent: 'center', backgroundColor: on ? c.raised : 'transparent', boxShadow: on ? '0 1px 2px rgba(0,0,0,0.12)' : undefined }}>
             <Text style={[T.small, { color: on ? c.text : c.muted, fontWeight: on ? '600' : '500' }]}>{l}</Text>
           </Pressable>
@@ -188,7 +192,8 @@ export function Segmented<V extends string | number>({ value, options, onChange,
 
 export function Switch({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
   const { c } = useTheme();
-  return <RNSwitch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: c.accent, false: c.lineStrong }} thumbColor="#fff" />;
+  // Android's switch is 27 dp tall: 9 dp of slop above and below makes the 44 dp target (v4 Phase 6)
+  return <RNSwitch hitSlop={{ top: 9, bottom: 9, left: 4, right: 4 }} accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: c.accent, false: c.lineStrong }} thumbColor="#fff" />;
 }
 
 // Bottom sheet on phones (drag its top bar down to close), centred dialog on tablets.
@@ -214,14 +219,14 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, backgroundColor: c.scrim, justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center', padding: wide ? S(8) : 0 }}>
           <Animated.View style={[{ width: '100%', maxWidth: wide ? 560 : undefined, maxHeight: height * (wide ? 0.86 : 0.92) }, drag.style]}>
-          <Pressable onPress={() => {}} style={{
-            backgroundColor: c.raised, flexShrink: 1,
-            borderRadius: R.card + 6, borderBottomLeftRadius: wide ? R.card + 6 : 0, borderBottomRightRadius: wide ? R.card + 6 : 0, borderCurve: 'continuous', overflow: 'hidden',
-          }}>
+          {/* glass (docs/DESIGN.md: sheets float over content), with a stronger tint than the tab bar for forms */}
+          <Glass radius={R.card + 6} flatBottom={!wide} fill={c.glassSheet} style={{ flexShrink: 1 }}>
+          <Pressable onPress={() => {}} style={{ flexShrink: 1 }}>
             {wide ? top : <GestureDetector gesture={drag.pan}>{top}</GestureDetector>}
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: S(5), paddingTop: S(2), gap: S(4) }}>{children}</ScrollView>
             {footer ? <View style={{ flexDirection: 'row', gap: S(3), justifyContent: 'flex-end', padding: S(4), paddingBottom: S(4) + (wide ? 0 : insets.bottom), borderTopWidth: 1, borderColor: c.line }}>{footer}</View> : null}
           </Pressable>
+          </Glass>
           </Animated.View>
         </Pressable>
       </KeyboardAvoidingView>
@@ -234,7 +239,7 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
 export function Pick({ label, on, onPress, dot, icon }: { label: string; on?: boolean; onPress: () => void; dot?: string; icon?: string }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: !!on }} accessibilityLabel={label} onPress={onPress}
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: !!on }} accessibilityLabel={label} onPress={onPress} hitSlop={TALL}
       style={({ pressed }) => ({ height: 36, paddingHorizontal: S(3), borderRadius: R.pill, flexDirection: 'row', alignItems: 'center', gap: S(1) + 2, backgroundColor: on ? c.accentSoft : pressed ? c.hover : 'transparent', borderWidth: 1, borderColor: on ? c.accent : c.line })}>
       {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
       {icon ? <Icon name={icon} size={14} color={on ? c.accentText : c.muted} /> : null}

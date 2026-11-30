@@ -241,7 +241,9 @@ function WeekGrid({ header, byDay, onPick, picked, onSwipe, onItem }: { header: 
   const tight = col < 90;
   const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
   // when the days don't fit they scroll sideways; when they do, swiping sideways changes the week
-  const overflow = !cardW || gutter + col * shown.length + 2 > cardW + 1;
+  // phones fit the week by construction (col is sized from the width), so only bigger screens can overflow; the +2
+  // border here used to make every phone count as overflowing, which turned week swiping off (found in v4 Phase 6)
+  const overflow = !cardW || (!phone && gutter + col * shown.length + 2 > cardW + 1);
   return (
     <Page max={1400}>
       {header}

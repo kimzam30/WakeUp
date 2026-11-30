@@ -79,7 +79,7 @@ function glyph(svc) {
   if (svc.kind === 'file') return svg(ICONS[/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(svc.name) ? 'image' : 'file']);
   if (ICONS[svc.id]) return svg(ICONS[svc.id]);
   if (svc.icon) return `<img class="fav" src="${esc(svc.icon)}" alt="">`;
-  return `<span class="letter">${esc((svc.name.trim()[0] || '?').toUpperCase())}</span>`;
+  return `<span class="letter" aria-hidden="true">${esc((svc.name.trim()[0] || '?').toUpperCase())}</span>`;
 }
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -140,7 +140,7 @@ const CLASS_ICON = {
 };
 const classSvg = (k) => svg(S16(CLASS_ICON[k]), '0 0 16 16', 'none');
 const emptyArt = (k) => `<div class="empty-art" aria-hidden="true">${btnSvg(k)}</div>`;
-const classIcon = (c) => (CLASS_ICON[c.icon] ? classSvg(c.icon) : `<span class="letter">${esc(classLabel(c).trim()[0]?.toUpperCase() || '?')}</span>`);
+const classIcon = (c) => (CLASS_ICON[c.icon] ? classSvg(c.icon) : `<span class="letter" aria-hidden="true">${esc(classLabel(c).trim()[0]?.toUpperCase() || '?')}</span>`);
 const taskBadge = () => { const t = Planner.today(); return PL.tasks.filter((x) => !x.event && ['overdue', 'today'].includes(Planner.bucket(x, t))).length; };
 
 // ---------- accent colour: a preset from look-core.js, for light and dark ----------

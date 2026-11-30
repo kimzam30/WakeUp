@@ -6,7 +6,7 @@ import { Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { haptic } from '../../lib/haptics';
-import { Button, ClassTag, Divider, Empty, Field, Head, IconButton, Page, Pick, Row, Sheet, Switch, Txt, useLayout } from '../../ui/kit';
+import { Button, ClassTag, Divider, Empty, Field, Head, IconButton, Page, Pick, Row, Sheet, Switch, TALL, Txt, useLayout } from '../../ui/kit';
 import { FocusCard } from '../../ui/FocusCard';
 import { focus, useFocus } from '../../lib/focus';
 import { DateField, TimeField } from '../../ui/DateField';
@@ -159,7 +159,7 @@ function QuickAdd({ today, focusKey }: { today: string; focusKey?: string }) {
   const chip = (v: string | null, l: string, onPress = () => setDue(v)) => {
     const on = due === v;
     return (
-      <Pressable key={l} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress}
+      <Pressable key={l} accessibilityRole="radio" accessibilityState={{ checked: on }} hitSlop={TALL} onPress={onPress}
         style={{ height: 36, paddingHorizontal: S(3), borderRadius: R.pill, flexDirection: 'row', alignItems: 'center', gap: S(1), backgroundColor: on ? c.accentSoft : 'transparent', borderWidth: 1, borderColor: on ? c.accent : c.line }}>
         <Txt kind="small" style={{ color: on ? c.accentText : c.muted, fontWeight: '600' }}>{l}</Txt>
       </Pressable>
