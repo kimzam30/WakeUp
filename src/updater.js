@@ -39,7 +39,7 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
     const r = await net.fetch(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': `WakeUp/${current}`, ...(etag ? { 'If-None-Match': etag } : {}) } });
     if (r.status === 304 && cached) return cached;
     if (r.status === 404) return null; // no release yet
-    if (!r.ok) throw new Error(r.status === 403 ? 'GitHub is limiting update checks; trying again later' : `GitHub said ${r.status}`);
+    if (!r.ok) throw new Error(r.status === 403 ? 'Too many update checks for now. WakeUp tries again later.' : `Couldn’t check for updates (error ${r.status}). WakeUp tries again later.`);
     etag = r.headers.get('etag'); cached = await r.json();
     return cached;
   }
@@ -65,7 +65,7 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
     const unsigned = new Error('This update isn’t signed by WakeUp, so it wasn’t installed. Nothing was changed.');
     if (!rel.sigUrl) throw unsigned;
     const r = await net.fetch(rel.sigUrl, { signal: abort.signal });
-    if (!r.ok) throw new Error(`Couldn’t get the update’s signature (${r.status})`);
+    if (!r.ok) throw new Error(`Couldn’t download the update’s safety check (error ${r.status}). Try again later.`);
     const sig = Buffer.from(await r.arrayBuffer());
     if (sig.length !== 64 || !crypto.verify(null, Buffer.from(sumsText), publicKey, sig)) throw unsigned;
   }
@@ -73,7 +73,7 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
   // stream a release file to disk, hashing as it goes
   async function download(url, dest, size) {
     const r = await net.fetch(url, { signal: abort.signal });
-    if (!r.ok || !r.body) throw new Error(`Download failed (${r.status})`);
+    if (!r.ok || !r.body) throw new Error(`The download didn’t work (error ${r.status}). Try again later.`);
     const total = Number(r.headers.get('content-length')) || size || 0;
     const hash = crypto.createHash('sha256'); const out = fs.createWriteStream(dest);
     let got = 0; let last = 0;
@@ -97,14 +97,14 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
         set({ phase: 'downloading', progress: 0, error: null });
         await fsp.rm(temp, { recursive: true, force: true }); await fsp.mkdir(temp, { recursive: true });
         const sumsRes = await net.fetch(rel.sumsUrl, { signal: abort.signal });
-        if (!sumsRes.ok) throw new Error(`Couldn't get the checksums (${sumsRes.status})`);
+        if (!sumsRes.ok) throw new Error(`Couldn’t download the update’s safety check (error ${sumsRes.status}). Try again later.`);
         const sumsText = await sumsRes.text();
         await checkSignature(sumsText, rel);
         const want = U.parseSums(sumsText)[rel.name];
-        if (!want) throw new Error('The release has no checksum for this file');
+        if (!want) throw new Error('This update can’t be checked for safety, so it wasn’t installed.');
         const file = path.join(temp, rel.name);
         const got = await download(rel.url, file, rel.size);
-        if (got !== want) throw new Error('The download was damaged (checksum mismatch). Nothing was changed.');
+        if (got !== want) throw new Error('The download was damaged, so it wasn’t installed. Try again.');
         set({ phase: 'installing', progress: 1 });
         if (mode === 'installed') await swapInstall(file); else await swapAppImage(file);
         log('update installed', current, '->', rel.version);
@@ -124,7 +124,7 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
     await fsp.rm(next, { recursive: true, force: true }); await fsp.mkdir(next, { recursive: true });
     await run('tar', ['-xzf', tarball, '-C', next, '--strip-components=1', '--no-same-owner']);
     const bin = path.join(next, 'wakeup');
-    await fsp.access(bin, fs.constants.X_OK).catch(() => { throw new Error('The update is missing the app itself'); });
+    await fsp.access(bin, fs.constants.X_OK).catch(() => { throw new Error('This update is incomplete, so it wasn’t installed.'); });
     await fsp.rm(old, { recursive: true, force: true });
     await fsp.rename(LIB, old);
     try { await fsp.rename(next, LIB); } catch (e) { await fsp.rename(old, LIB).catch(() => {}); throw e; }
@@ -160,7 +160,7 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
 function friendly(e) {
   const m = String(e?.message || e);
   if (/ENOTFOUND|ECONN|ETIMEDOUT|network|ERR_INTERNET|ERR_NAME/i.test(m)) return 'You seem to be offline. Try again when you’re connected.';
-  if (/EACCES|EPERM/i.test(m)) return 'WakeUp couldn’t write to its install folder. Update with scripts/install.sh instead.';
+  if (/EACCES|EPERM/i.test(m)) return 'WakeUp couldn’t write to its own folder, so it can’t update itself. Install the new version with the installer instead.';
   return m.slice(0, 200);
 }
 

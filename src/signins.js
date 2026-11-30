@@ -32,7 +32,7 @@ module.exports = function createSignIns({ app, safeStorage, log }) {
     email = String(email ?? '').trim(); password = String(password ?? '');
     if (!EMAIL.test(email)) throw new Error('That doesn’t look like an email address.');
     if (!password || password.length > 256) throw new Error('Type the password for this account.');
-    if (!strong()) throw new Error('This computer has no secure keyring, so WakeUp won’t keep a password here. On Linux, install and unlock a keyring (GNOME Keyring or KWallet).');
+    if (!strong()) throw new Error('WakeUp can’t keep a password safe here: this computer has no password store (keyring). Install and unlock GNOME Keyring or KWallet, then try again.');
     write({ ...read(), [id]: { email, password, saved: Date.now() } });
     return list();
   }

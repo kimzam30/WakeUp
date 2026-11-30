@@ -71,7 +71,7 @@ export default function Timetable() {
   const header = cover ? (
     <View style={{ gap: S(1) }}>
       <Txt kind="title">Timetable</Txt>
-      <Txt kind="small" muted>{[wk?.week ? `Week ${wk.week}` : '', 'Open on the main screen to edit'].filter(Boolean).join(' · ')}</Txt>
+      <Txt kind="small" muted>{[wk?.week ? `Week ${wk.week}` : '', 'Open your phone to make changes'].filter(Boolean).join(' · ')}</Txt>
     </View>
   ) : (
     <View style={{ gap: S(3) }}>

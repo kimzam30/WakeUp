@@ -4,7 +4,7 @@
 // applies and sends the result back through applyPayload().
 
 // ---------- settings ----------
-const SECTIONS = [['general', 'General'], ['apps', 'Apps'], ['timetable', 'Timetable'], ['performance', 'Performance'], ['downloads', 'Downloads & screenshots'], ['links', 'Links & documents'], ['appearance', 'Appearance'], ['privacy', 'Privacy & Legal'], ['about', 'About']];
+const SECTIONS = [['general', 'General'], ['apps', 'Apps'], ['timetable', 'Timetable'], ['performance', 'Performance'], ['downloads', 'Downloads & screenshots'], ['links', 'Links & documents'], ['appearance', 'Appearance'], ['privacy', 'Privacy & Legal'], ['updates', 'Updates'], ['about', 'About']];
 let setTab = 'general';
 let appForm = null; // null | {id?, name, url, color, own, error}
 let confirmRemove = null; // custom app id waiting for confirmation
@@ -27,9 +27,9 @@ function syncRow() {
   const actions = y.phase === 'expired'
     ? `<button class="btn small primary" data-act="sync-in">Sign in again</button><button class="btn small" data-act="sync-out">Sign out</button>`
     : `<button class="btn small" data-act="sync-now"${y.phase === 'syncing' ? ' disabled' : ''}>Sync now</button><button class="btn small" data-act="sync-out">Sign out</button>`;
-  return row(`${avatarHtml(y)}Signed in as ${esc(y.name || y.email)}`, `${y.name ? `${esc(y.email)} · ` : ''}${state}${y.rejected ? `<br><span class="bad-text">${n(y.rejected, 'item')} couldn’t sync and stay${y.rejected === 1 ? 's' : ''} on this computer only${y.refused?.length ? `: ${esc(y.refused.join(', '))}${y.rejected > y.refused.length ? '…' : ''}` : ''}.</span> <button class="link" data-act="sync-retry-refused">Try again</button>` : ''}`, actions)
+  return row(`${avatarHtml(y)}Signed in as ${esc(y.name || y.email)}`, `${y.name ? `${esc(y.email)} · ` : ''}${state}${y.rejected ? `<br><span class="bad-text">${n(y.rejected, 'item')} couldn’t be saved online, so ${y.rejected === 1 ? 'it’s' : 'they’re'} only on this computer${y.refused?.length ? `: ${esc(y.refused.join(', '))}${y.rejected > y.refused.length ? '…' : ''}` : ''}.</span> <button class="link" data-act="sync-retry-refused">Try again</button>` : ''}`, actions)
     + row('What syncs', 'Your timetable, semester, tasks, theme, accent, Today layout, nickname, reminders and your own apps. Window layout, folders, notification choices and app sign-ins stay on each device. Signing out keeps everything on this computer. More in Privacy & Legal.')
-    + (y.weakKeyring ? row('Sign-in storage', '<span class="bad-text">No system keyring found</span>, so your WakeUp sign-in is stored without encryption on this computer. Install and unlock GNOME Keyring or KWallet to protect it.') : '');
+    + (y.weakKeyring ? row('Sign-in storage', '<span class="bad-text">Your sign-in isn’t locked away.</span> This computer has no password store (keyring), so WakeUp saves your sign-in without encryption. Install and unlock GNOME Keyring or KWallet to protect it.') : '');
 }
 // only the Sync card changes when sync status does; the rest of the page stays as it is (keeps focus and scroll)
 function refreshSyncCard() {
@@ -51,14 +51,14 @@ function paintSideAvatar() {
 }
 hub.onSync?.((st) => { SYNC = st; paintSideAvatar(); if (settingsOpen && setTab === 'general') refreshSyncCard(); });
 
-// ---- updates (Settings → About): what's installed, what's out, one button to get it
+// ---- updates (Settings → Updates): what's installed, what's out, one button to get it
 let UPD = null;
 function updateRow() {
   const u = UPD;
   if (!u) return row('Updates', 'Checking how WakeUp was installed…');
   if (u.phase === 'unsupported') {
-    return row('Updates', u.mode === 'dev' ? 'You’re running WakeUp from its source code. Pull the latest code to update.'
-      : 'One-click updates work when WakeUp is installed with scripts/install.sh or run as an AppImage. Download the latest version from GitHub to update.',
+    return row('Updates', u.mode === 'dev' ? 'This is a developer copy of WakeUp. Update it with git pull.'
+      : 'To get updates automatically, install WakeUp with the installer or use the AppImage. For now, download the new version from GitHub.',
     '<button class="btn small" data-act="upd-page">Releases</button>');
   }
   const pct = Math.round((u.progress || 0) * 100);
@@ -74,13 +74,13 @@ function updateRow() {
     : u.phase === 'downloading' ? '<button class="btn small" data-act="upd-cancel">Cancel</button>'
       : u.phase === 'ready' ? '<button class="btn small primary" data-act="upd-restart">Restart now</button>'
         : u.phase === 'installing' ? '' : `<button class="btn small" data-act="upd-check"${u.phase === 'checking' ? ' disabled' : ''}>Check for updates</button>`;
-  return row('Updates', desc, ctl) + row('Check for updates automatically', 'Looks on GitHub when WakeUp starts and every few hours. Nothing installs until you click Update.', sw('autoUpdate', SET.autoUpdate !== false, 'Check for updates automatically'));
+  return row('Updates', desc, ctl) + row('Check for updates automatically', 'WakeUp looks for a new version when it starts and every few hours. Nothing installs until you press Update now.', sw('autoUpdate', SET.autoUpdate !== false, 'Check for updates automatically'));
 }
 function refreshUpdateCard() {
   const card = document.querySelector('#settings [data-update-card]');
   if (card) card.innerHTML = updateRow();
 }
-hub.onUpdate?.((st) => { UPD = st; if (settingsOpen && setTab === 'about') refreshUpdateCard(); });
+hub.onUpdate?.((st) => { UPD = st; if (settingsOpen && setTab === 'updates') refreshUpdateCard(); });
 hub.update?.('status').then((st) => { if (st) UPD = st; });
 hub.sync?.('status').then((st) => { if (st) { SYNC = st; paintSideAvatar(); } });
 const AI_PRESETS = [ // a starting point; any AI that works in a browser can be added with 'Other'
@@ -121,7 +121,7 @@ function signinGroup() {
   const body = acct
     ? row(`Microsoft account <span class="muted">· ${esc(acct.email)}</span>`, 'WakeUp types it into Microsoft’s sign-in page for Ebwise, Outlook and Teams. You still press Sign in, and approve any code or app prompt yourself.', '<button class="btn small danger" data-act="signin-forget">Forget</button>')
     : !SIGNIN.strong
-      ? row('Microsoft account', 'This computer has no secure keyring, so WakeUp won’t keep a password here. On Linux, install and unlock a keyring (GNOME Keyring or KWallet), then come back.')
+      ? row('Microsoft account', 'WakeUp can’t keep a password safe here: this computer has no password store (keyring). Install and unlock GNOME Keyring or KWallet, then come back.')
       : `<form class="signin-form" data-form="signin" autocomplete="off"><div class="set-text"><div class="set-title">Microsoft account</div><div class="set-desc">Your MMU email and password. WakeUp types them into Microsoft’s sign-in page for Ebwise, Outlook and Teams, and nowhere else.</div></div>
           <div class="signin-fields"><input class="text-in" name="email" type="email" maxlength="254" placeholder="you@student.mmu.edu.my" aria-label="Email" autocomplete="off"><input class="text-in" name="password" type="password" maxlength="256" placeholder="Password" aria-label="Password" autocomplete="new-password"><button class="btn small primary" type="submit">Save</button></div>
           ${signinMsg ? `<div class="set-desc err" role="alert">${esc(signinMsg)}</div>` : ''}</form>`;
@@ -196,10 +196,10 @@ function sectionHtml(tab) {
   }
   if (tab === 'performance') {
     return group('Memory',
-      row('Sleep apps you can’t see after', 'They unload to free memory and reload where you left off when you open them. Apps set to “Keep running” never sleep.',
-        sel('sleepMinutes', S.sleepMinutes, [[0, 'Never'], [5, '5 minutes'], [10, '10 minutes'], [30, '30 minutes'], [60, '1 hour']], 'Sleep after'))
-      + row('Count time in the tray', 'Apps also fall asleep while WakeUp is hidden or minimised.', sw('sleepWhenHidden', S.sleepWhenHidden, 'Count time in the tray', !S.sleepMinutes))
-      + row('One Outlook for Mail and Calendar', 'Hides the separate Calendar app. Use the calendar button inside Outlook instead. Saves a whole copy of Outlook, about 200 MB.', sw('outlookOne', S.hidden.includes('calendar'), 'One Outlook for Mail and Calendar')));
+      row('Pause hidden apps to save memory', 'An app you can’t see is paused after this long. It opens again where you left off. Apps set to “Keep running” are never paused.',
+        sel('sleepMinutes', S.sleepMinutes, [[0, 'Never'], [5, '5 minutes'], [10, '10 minutes'], [30, '30 minutes'], [60, '1 hour']], 'Pause hidden apps after'))
+      + row('Also pause apps when WakeUp is minimised', 'Counts the time while WakeUp is minimised or in the tray, too.', sw('sleepWhenHidden', S.sleepWhenHidden, 'Also pause apps when WakeUp is minimised', !S.sleepMinutes))
+      + row('One Outlook for Mail and Calendar', 'Hides the separate Calendar app. Use the calendar button inside Outlook instead. WakeUp uses about 200 MB less memory.', sw('outlookOne', S.hidden.includes('calendar'), 'One Outlook for Mail and Calendar')));
   }
   if (tab === 'downloads') {
     const dir = S.downloadDir || META.defaultDownloadDir;
@@ -211,14 +211,14 @@ function sectionHtml(tab) {
       + group('Screenshots',
         row('Save screenshots to', `<code class="path">${esc(S.screenshotDir || META.defaultShotDir)}</code>`, `<button class="btn small" data-act="pick-shots">Change…</button>${S.screenshotDir ? '<button class="btn small" data-act="reset-shots">Use Pictures</button>' : ''}`)
         + row('Copy to the clipboard', 'So you can paste a screenshot straight into Teams or an email.', sw('screenshotCopy', S.screenshotCopy, 'Copy screenshots to the clipboard'))
-        + row('Taking one', 'Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd> or the camera in the sidebar. Then open it beside your app, full screen, or in its own window.'));
+        + row('Taking one', 'Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd>, the camera at the top of an app, or Take a screenshot in the tray menu. Then open it beside your app, full screen, or in its own window.'));
   }
   if (tab === 'links') {
     return group('Opening links',
       row('Links to other websites', 'Ctrl+click or middle-click a link to always open it in your browser.', seg('externalLinks', S.externalLinks, [['browser', 'My browser'], ['window', 'WakeUp window']], 'Links to other websites'))
       + row('Ebwise files (PDFs, slides)', S.docLinks === 'beside' ? 'Opens next to Ebwise, so you can read and browse at the same time.' : S.docLinks === 'full' ? 'Fills the WakeUp window. Click Ebwise in the sidebar to go back.' : S.docLinks === 'window' ? 'Opens in its own window that stays signed in.' : 'Opens in your browser, which may ask you to sign in again.',
         sel('docLinks', S.docLinks, [['beside', 'Beside the app'], ['full', 'Full screen'], ['window', 'Own window'], ['browser', 'My browser']], 'Ebwise files'))
-      + row('SharePoint and OneDrive previews', 'Open in a WakeUp window that stays signed in, unless Ebwise files are set to open in your browser.')
+      + row('SharePoint and OneDrive previews', 'Open in a WakeUp window where you stay signed in. If Ebwise files are set to open in your browser, these do too.')
       + row('Email addresses', 'Clicking an email address starts a new message in Outlook.')
       + row('Teams meeting links', 'Links to Teams meetings and chats open in the Teams app.'))
       + group('', row('Right-click menu', 'Right-click a link to open it in your browser or a WakeUp window, copy it, or save it. Right-click a misspelled word for suggestions.'));
@@ -233,7 +233,11 @@ function sectionHtml(tab) {
       + todayGroup(S.today);
   }
   if (tab === 'privacy') return privacyHtml();
-  return `<section class="set-group"><h2>Updates</h2><div class="set-card" data-update-card>${updateRow()}</div></section>` + group('WakeUp',
+  if (tab === 'updates') {
+    return group('', row(`WakeUp ${esc(META.version || '')}`, 'The version on this computer.'))
+      + `<section class="set-group"><h2>New versions</h2><div class="set-card" data-update-card>${updateRow()}</div></section>`;
+  }
+  return group('WakeUp',
     row(`Version ${esc(META.version || '')}`, 'Problems are written to a log file. Attach it if you report a bug.', '<button class="btn small" data-act="logs">Open log folder</button>')
     + row('Reset layout', 'Close every app and split and go back to Today. Your sign-ins, timetable and tasks stay.', '<button class="btn small" data-act="reset-layout">Reset</button>'))
     + `<section class="set-group"><h2>Keyboard shortcuts</h2><div class="set-card pad">${KEYS_HTML}</div></section>`;
@@ -244,14 +248,14 @@ let wipe = null; // null | 'confirm' | 'busy' | {error} | {done}
 function cloudRows() {
   const y = SYNC; const on = y.signedIn && y.phase !== 'expired';
   const msg = wipe?.error ? `<br><span class="bad-text">${esc(wipe.error)}</span>` : wipe?.done ? `<br><span class="good-text">${esc(wipe.done)}</span>` : '';
-  if (!y.signedIn) return row('Not signed in', `You’re not signed in, so nothing of yours is in WakeUp’s database from this computer.${msg}`);
+  if (!y.signedIn) return row('Not signed in', `You’re not signed in, so nothing from this computer is in WakeUp’s online storage.${msg}`);
   const del = wipe === 'confirm'
     ? '<button class="btn small danger" data-act="wipe-yes">Delete everything</button><button class="btn small" data-act="wipe-no">Cancel</button>'
     : `<button class="btn small danger" data-act="wipe"${on && wipe !== 'busy' ? '' : ' disabled'}>${wipe === 'busy' ? 'Deleting…' : 'Delete my cloud data'}</button>`;
-  return row('Sign out everywhere', 'Ends your WakeUp sign-in on every computer, phone and tablet, this one included. Each keeps its own timetable and tasks. Others notice within an hour.',
+  return row('Sign out everywhere', 'Ends your WakeUp sign-in on every computer, phone and tablet, this one included. Each keeps its own timetable and tasks. Other devices sign out within an hour.',
     `<button class="btn small" data-act="sync-out-all"${on && wipe !== 'busy' ? '' : ' disabled'}>Sign out everywhere</button>`)
     + row(wipe === 'confirm' ? 'Delete your timetable, tasks and settings from the cloud?' : 'Delete my cloud data',
-      `${wipe === 'confirm' ? 'This can’t be undone. Every device is signed out; each keeps its own copy, and signing in again uploads that device’s copy.' : 'Removes everything WakeUp stored for you in its database and signs out every device. Nothing on this computer is deleted.'}${msg}`, del);
+      `${wipe === 'confirm' ? 'This can’t be undone. Every device is signed out; each keeps its own copy, and signing in again uploads that device’s copy.' : 'Deletes your timetable, tasks and settings from WakeUp’s online storage and signs out every device. What’s on this computer stays.'}${msg}`, del);
 }
 function refreshCloudCard() { const c = document.querySelector('#settings [data-cloud-card]'); if (c) c.innerHTML = cloudRows(); }
 function privacyHtml() {
