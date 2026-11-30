@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..', '..');
 
 async function launch({ profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wakeup-e2e-')), width = 1400, height = 900 } = {}) {
   const app = await _electron.launch({
-    executablePath: require('electron'), args: [ROOT],
+    executablePath: require('electron'), args: [...(process.env.WAKEUP_E2E_SCALE ? [`--force-device-scale-factor=${process.env.WAKEUP_E2E_SCALE}`] : []), ROOT], // WAKEUP_E2E_SCALE=2 tries a HiDPI screen
     colorScheme: 'no-override', // let the app's own theme setting decide (Playwright pins light by default)
     env: { ...process.env, WAKEUP_PROFILE: profile, WAKEUP_E2E: '1' },
   });

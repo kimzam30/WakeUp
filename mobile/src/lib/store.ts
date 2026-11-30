@@ -1,5 +1,6 @@
 // App state, local first: everything is saved on the device (SQLite key-value store) the moment it changes,
 // and the sync module (sync.ts) mirrors it to the cloud when the user is signed in.
+import * as Device from 'expo-device';
 import { useRef, useSyncExternalStore } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import Storage from 'expo-sqlite/kv-store';
@@ -120,7 +121,11 @@ export function setSettings(patch: Partial<Settings>, { fromCloud = false } = {}
 export function setOnboarded(v: boolean) { state = { ...state, onboarded: v }; write('onboarded', v); emit(); }
 export function setSyncStatus(s: Partial<SyncStatus>) { state = { ...state, sync: { ...state.sync, ...s } }; emit(); }
 
-const MAX_LOADED = 4; // apps kept loaded in the background; the least recently used one unloads past this
+// Apps kept loaded in the background; the least recently used one unloads past this. Each loaded web app costs
+// about 150–300 MB, so phones with little memory keep fewer (v4 Phase 5).
+const GB = 1024 ** 3;
+export const MAX_LOADED = loadedFor(Device.totalMemory);
+export function loadedFor(bytes: number | null | undefined) { return !bytes ? 4 : bytes <= 3.2 * GB ? 2 : bytes <= 4.5 * GB ? 3 : 4; }
 const saveSplit = (sp: Split | null) => write('apps.split', sp);
 // the app the toolbar and the back button act on
 export const focusedApp = (s: State) => (s.split ? s.split[s.split.focus] : s.activeApp);

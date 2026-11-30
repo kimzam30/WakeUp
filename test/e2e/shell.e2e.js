@@ -90,6 +90,39 @@ test('screenshot of one app is saved to the chosen folder', async () => {
   } finally { await w.close(); }
 });
 
+test('screenshot of everything is put together in the main process and saved', async () => {
+  const w = await launch();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wakeup-e2e-shots-'));
+  try {
+    await w.page.evaluate((d) => hub.setSettings({ screenshotDir: d, screenshotCopy: false }), dir);
+    await w.page.click('#sidebar button[aria-label="Timetable"]');
+    const r = await w.page.evaluate(() => hub.capture('all', null, null));
+    assert.ok(r.shot && !r.compose, 'saved straight away, no picture sent to the page');
+    const png = fs.readFileSync(r.shot.path);
+    const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    const css = await w.page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+    assert.equal(width, Math.round(css[0] * css[2]), 'full width at the screen’s scale');
+    assert.equal(height, Math.round(css[1] * css[2]));
+    // a web app's own picture lands where its pane is: a solid red fake page in Outlook's pane
+    await w.app.evaluate(({ session }) => {
+      session.fromPartition('persist:m365').protocol.handle('https', () => new Response('<body style="margin:0;background:#f00">', { headers: { 'content-type': 'text/html' } }));
+    });
+    await w.page.click('#sidebar button[aria-label="Outlook"]');
+    await w.app.evaluate(async () => { let p; for (let i = 0; i < 50 && !(p = global.wakeupDebug.panes.get('mail'))?.view; i++) await new Promise((r) => setTimeout(r, 100)); await p.view.webContents.loadURL('https://outlook.office.com/mail/'); });
+    await w.page.waitForTimeout(800);
+    const box = await w.page.evaluate(() => { const b = document.querySelector('.pane[aria-label="Outlook"] .body').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
+    const r2 = await w.page.evaluate(() => hub.capture('all', null, null));
+    const px = await w.app.evaluate(({ nativeImage }, [file, x, y, k]) => {
+      const img = nativeImage.createFromPath(file); const { width } = img.getSize(); const b = img.toBitmap();
+      const i = (Math.round(y * k) * width + Math.round(x * k)) * 4; return [b[i + 2], b[i + 1], b[i]]; // BGRA → RGB
+    }, [r2.shot.path, box.x, box.y, css[2]]);
+    assert.ok(px[0] > 200 && px[1] < 60 && px[2] < 60, `the middle of Outlook's pane is red in the screenshot, got ${px}`);
+    const area = await w.page.evaluate(() => hub.capture('area', null, null));
+    assert.ok(area.compose?.shell.startsWith('data:image/png'), 'an area pick still gets the picture to choose from');
+    assert.deepEqual(w.errors, []);
+  } finally { await w.close(); }
+});
+
 test('downloads panel, sidebar collapse and a small window all work', async () => {
   const w = await launch();
   try {

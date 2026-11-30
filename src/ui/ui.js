@@ -1043,7 +1043,7 @@ function applyPayload(p) {
   ALL = p.services; APPS = ALL.filter((s) => s.kind !== 'file'); SV = APPS.filter((s) => !s.hidden); FILES = ALL.filter((s) => s.kind === 'file');
   BY = Object.fromEntries(ALL.map((x) => [x.id, x]));
   const prevToday = JSON.stringify([SET.today, SET.accent]);
-  SET = p.settings; META = { version: p.version, autostart: p.autostart, defaultDownloadDir: p.defaultDownloadDir, defaultShotDir: p.defaultShotDir };
+  SET = p.settings; META = { version: p.version, autostart: p.autostart, defaultDownloadDir: p.defaultDownloadDir, defaultShotDir: p.defaultShotDir, memoryGB: p.memoryGB };
   const ws = WEEK_START; WEEK_START = SET.weekStart;
   const lm = LABEL_MODE; LABEL_MODE = SET.classLabel || 'code';
   if (p.layout) Object.assign(L, p.layout);

@@ -10,7 +10,7 @@ async function pickArea(paneId = null) {
   render();
   await new Promise((r) => setTimeout(r, 200)); // let the web views come back from under any menu
   const busy = showNotice({ id: 'shot', kind: 'busy', title: 'Getting the screen ready…' });
-  const r = await hub.capture('all', null, null).catch(() => null);
+  const r = await hub.capture('area', null, null).catch(() => null);
   const full = r?.compose ? await composeShot(r.compose).catch(() => null) : null;
   if (!full) { showNotice({ id: busy, kind: 'error', title: 'The screenshot didn’t work', detail: 'Try again. If it keeps failing, the log folder (Settings, About) has details.' }); return; }
   showNotice({ id: busy, kind: 'info', title: 'Select an area', detail: 'Drag a box, then adjust it. Enter to capture, Esc to cancel.' });
