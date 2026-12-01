@@ -1,5 +1,5 @@
 'use strict';
-/* global hub, showNotice, PL, WEEK_START, Planner, savePlanner, esc, $, $$, paint, svg, glyph, btnSvg, newId, fmtDate, fmtTime, classLabel, classSub, classIcon, KIND, DAYS_LONG, MONTHS, store,
+/* global attTodayHtml, attClick, hub, showNotice, PL, WEEK_START, Planner, savePlanner, esc, $, $$, paint, svg, glyph, btnSvg, newId, fmtDate, fmtTime, classLabel, classSub, classIcon, KIND, DAYS_LONG, MONTHS, store,
    SV, BY, L, SET, DL, SHOTS, unread, leaves, openPane, toggleSettings, toggleDownloads, splitTitle, LookCore, setTab:writable */
 /* eslint-disable no-unused-vars */
 // Today: the start screen. Reads like a page: greeting, next class, today's classes beside tasks due, apps, recent files.
@@ -92,7 +92,7 @@ function renderToday() {
     <div class="eyebrow">${DAYS_LONG[now.getDay()]}, ${now.getDate()} ${MONTHS[now.getMonth()]}${weekChip ? ` <span class="chip">${esc(weekChip)}</span>` : ''}</div>
     <h1>${esc(greeting())}${name ? `, ${esc(name)}` : ''}</h1>
     ${askName ? `<form class="nick" autocomplete="off"><label for="nick">What should WakeUp call you?</label><input id="nick" name="nick" maxlength="30" placeholder="Your nickname"><button class="btn primary small">Save</button><button type="button" class="btn small ghost" data-act="nick-skip">Not now</button></form>` : ''}
-    ${layoutHtml({ next, classes: classesCol, tasks: tasksCol, apps, recent: recentSec })}
+    ${attTodayHtml()}${layoutHtml({ next, classes: classesCol, tasks: tasksCol, apps, recent: recentSec })}
     <div class="today-foot"><button class="link" data-act="customize">${btnSvg('settings')}Customize Today</button></div>
   </div>`;
   paint(el);
@@ -117,6 +117,7 @@ function layoutHtml(parts) {
 function onTodayClick(e) {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act; const id = b.dataset.id;
+  if (act.startsWith('att-')) { attClick(b); return; }
   if (act === 'app') openPane(id);
   else if (act === 'split') { const s = L.splits[Number(b.dataset.i)]; if (s) openPane(s.focused); }
   else if (act === 'join') hub.openLink(b.dataset.link);

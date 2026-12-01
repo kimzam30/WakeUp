@@ -11,6 +11,7 @@ import { Button, Caption, Chip, ClassTag, Columns, Head, Line, Page, Txt, useLay
 import { Icon } from '../../ui/Icon';
 import { AppTile } from '../../ui/AppTile';
 import { Avatar } from '../../ui/Avatar';
+import { AttToday } from '../../ui/Attendance';
 import { dismissToast, toast, toastFree } from '../../ui/Toast';
 import { openJoin } from '../../lib/open';
 import { toggleTask } from '../../ui/actions';
@@ -197,6 +198,7 @@ export default function Today() {
         ) : null}
       </View>
       <UpdateRow />
+      <AttToday />
       {!order.length ? <Txt muted style={{ textAlign: 'center', paddingVertical: S(8) }}>Every section is hidden. Choose what Today shows in Settings → Appearance and you.</Txt>
         : twoCol && left.length && right.length ? <Columns left={<View style={{ gap: S(8) }}>{show(left)}</View>} right={<View style={{ gap: S(8) }}>{show(right)}</View>} /> : <View style={{ gap: S(8) }}>{show(order)}</View>}
       <View style={{ alignItems: 'center' }}>

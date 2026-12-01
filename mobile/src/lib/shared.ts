@@ -101,3 +101,23 @@ export const SearchCore: {
     date: { date: string; label: string } | null; groups: { key: string; label: string; items: SearchHit[] }[];
   };
 } = require('../../../src/ui/search-core.js');
+
+// Attendance (v4 Phase 8a), shared with the desktop app: marks, "You can miss N more", what to ask after class
+type AttMeeting = { key: string; ref: string; date: string; start: string; end: string; classId: string; status: Occurrence['status']; live: boolean; mark: import('./types').AttStatus | null; o: Occurrence };
+export type AttStats = {
+  rule: number; late: boolean; ask: boolean; total: number | null; allowed: number | null; missed: number; there: number; marked: number; left: number | null;
+  pct: number | null; unmarked: number; lateCount: number; excused: number; cancelled: number; list: AttMeeting[]; past: AttMeeting[]; tone: '' | 'warn' | 'bad';
+};
+export const Attendance: {
+  STATUSES: import('./types').AttStatus[]; WORD: Record<import('./types').AttStatus | 'none', string>;
+  settingsOf: (c?: import('./types').ClassItem) => { rule: number; late: boolean; ask: boolean };
+  cleanSettings: (raw: unknown) => import('./types').AttendanceSettings | null;
+  markId: (ref: string, date: string) => string;
+  markFor: (p: PlannerData, ref: string, date: string) => import('./types').Change | null;
+  setMark: (p: PlannerData, o: { ref: string; date: string; classId: string }, status: import('./types').AttStatus | null) => PlannerData;
+  stats: (p: PlannerData, classId: string, today?: string, now?: number) => AttStats;
+  headline: (s: AttStats) => string; detail: (s: AttStats) => string;
+  toAsk: (p: PlannerData, today?: string, now?: number) => Occurrence[];
+  warnings: (p: PlannerData, today?: string, now?: number) => { cls: import('./types').ClassItem; s: AttStats }[];
+  isOver: (o: { date: string; end: string }, now: number) => boolean;
+} = require('../../../src/ui/attendance-core.js');

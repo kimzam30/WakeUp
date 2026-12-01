@@ -1,5 +1,5 @@
 'use strict';
-/* global openPopover, closePopover, hub, PL, WEEK_START, Planner, savePlanner, esc, h, $, $$, paint, newId, fmtDate, fmtTime, classLabel, classSub, classFull, classIcon, classSvg, emptyArt, KIND, DAYS, DAYS_LONG, MONTHS, btnSvg, Focus */
+/* global attSectionHtml, attChooser, attBadge, attClick, attChange, openPopover, closePopover, hub, PL, WEEK_START, Planner, savePlanner, esc, h, $, $$, paint, newId, fmtDate, fmtTime, classLabel, classSub, classFull, classIcon, classSvg, emptyArt, KIND, DAYS, DAYS_LONG, MONTHS, btnSvg, Focus */
 /* eslint-disable no-unused-vars */
 // Timetable: the semester's weekly classes, with one-off changes (cancelled, online, moved, replacement), notes on a
 // class meeting (quiz, test…), exams and events. Week, List and Month views; "Add" offers each kind in plain words.
@@ -75,7 +75,7 @@ function TimetableView(root) {
       <span class="b-sub">${esc([KIND[o.kind], o.section].filter(Boolean).join(' · '))}</span>
       <span class="b-sub">${esc(o.mode === 'online' ? 'Online' : o.venue || '')}</span>
       ${o.notes?.length ? `<span class="b-notes" title="${esc(Planner.notesLine(o.notes))}">${o.notes.map((n) => esc(Planner.NOTE_TAGS[n.tag]?.[0] || 'Note')).join(' · ')}</span>` : ''}
-      ${chip ? `<span class="chip ${chip[1]}">${chip[0]}</span>` : ''}</button>`;
+      ${chip ? `<span class="chip ${chip[1]}">${chip[0]}</span>` : ''}${attBadge(o)}</button>`;
   }
   function layoutWeek() {
     const wk = $('.tt-week', body); if (!wk) return;
@@ -112,7 +112,7 @@ function TimetableView(root) {
         ${list.map((o) => { const chip = STATUS_CHIP[o.status]; return `<button class="ag-row st-${o.status}" data-key="${esc(o.key)}" data-date="${d}" data-c="${esc(o.cls.color)}">
           <span class="ag-time">${fmtTime(o.start)}<small>${fmtTime(o.end)}</small></span><span class="ag-ico">${classIcon(o.cls)}</span>
           <span class="ag-main"><b>${esc(classLabel(o.cls))}</b> ${esc(classSub(o.cls))}<small>${esc([KIND[o.kind], o.section, o.mode === 'online' ? 'Online' : o.venue].filter(Boolean).join(' · '))}</small>${o.notes?.length ? `<small class="ag-notes">${esc(Planner.notesLine(o.notes))}</small>` : ''}</span>
-          ${chip ? `<span class="chip ${chip[1]}">${chip[0]}</span>` : ''}</button>`; }).join('')}</section>`;
+          ${chip ? `<span class="chip ${chip[1]}">${chip[0]}</span>` : ''}${attBadge(o)}</button>`; }).join('')}</section>`;
     }
     return html || `<div class="empty small">${emptyArt('cal')}<h3>No classes in these two weeks</h3><p>Nothing is scheduled. Use the arrows to look further ahead.</p></div>`;
   }
@@ -235,7 +235,7 @@ function TimetableView(root) {
 
   // ---------- sheets (editors inside the pane) ----------
   const findOcc = (key, date) => Planner.occurrencesOn(date, PL).find((o) => o.key === key);
-  function openSheet(s) { st.sheet = s; renderSheet(); requestAnimationFrame(() => $('input:not([type=hidden]), button.primary', sheet)?.focus()); }
+  function openSheet(s) { st.sheet = s; st.att = {}; renderSheet(); requestAnimationFrame(() => $('input:not([type=hidden]), button.primary', sheet)?.focus()); }
   function closeSheet() { st.sheet = null; renderSheet(); }
   const field = (label, html, cls = '') => `<label class="fld ${cls}"><span>${label}</span>${html}</label>`;
   const inp = (f, v, attrs = '') => `<input data-f="${f}" value="${esc(v ?? '')}" ${attrs}>`;
@@ -295,6 +295,7 @@ function TimetableView(root) {
         <button class="btn small" data-act="focus-class" data-id="${esc(c.id)}">${btnSvg('target')}Focus</button>
         <span class="grow"></span><button class="btn small" data-act="edit-class" data-id="${esc(c.id)}">${btnSvg('edit')}Edit class</button>
       </div>
+      ${attSectionHtml(c, st.att || {})}
       ${classTasks(c)}
       <div class="hub-sec"><h4>Notes</h4>${c.notes ? `<p class="hub-notes">${esc(c.notes)}</p>` : '<p class="muted small">Group members, lecturer, room… Add notes in Edit class.</p>'}</div>
       <div class="hub-sec"><h4>Every week</h4><ul class="rows">${sessions.map((x) => `<li><span class="hub-day">${DAYS[x.day]}</span><span class="grow">${esc(KIND[x.kind])} · ${fmtTime(x.start)} – ${fmtTime(x.end)}<small>${esc([x.section, x.mode === 'online' ? 'Online' : x.venue || 'No venue set'].filter(Boolean).join(' · '))}</small></span>${x.mode === 'online' && x.link ? `<button class="btn small" data-act="join" data-link="${esc(x.link)}">Join</button>` : ''}</li>`).join('')}</ul></div>
@@ -334,6 +335,7 @@ function TimetableView(root) {
           ${o.link ? `<div>${btnSvg('link')}<button class="btn small primary" data-act="join" data-link="${esc(o.link)}">Join meeting</button></div>` : ''}
         </div>
         ${note ? `<p class="occ-note">${esc(note)}</p>` : ''}
+        ${!form && o.live && Planner.at(o.date, o.start) <= Date.now() ? `<div class="att-occ"><span class="lbl">Were you there?</span>${attChooser(o, true)}</div>` : ''}
         ${!form && o.status === 'replacement' ? `<div class="pick-row occ-kind"><span class="lbl">Kind</span>${kindSeg(o.kind, 'rep-kind')}</div>` : ''}
         ${form ? '' : classNotes(o, s)}
         ${form ? '' : classTasks(c)}
@@ -433,6 +435,7 @@ function TimetableView(root) {
     if (t.dataset.color) { s.draft.color = t.dataset.color; renderSheet(); return; }
     if (t.dataset.mode) { const [i, m] = t.dataset.mode.split(':'); s.draft.sessions[i].mode = m; renderSheet(); return; }
     if (t.dataset.ws) { hub.setSettings({ weekStart: Number(t.dataset.ws) }); return; }
+    if (act?.startsWith('att-')) { if (attClick(t, st.att || (st.att = {}))) renderSheet(); return; }
     const o = s?.type === 'occ' ? findOcc(s.key, s.date) : null;
     switch (act) {
       case 'prev': if (st.view === 'month') st.month = addMonths(st.month, -1); else st.first = Planner.addDays(st.first, st.view === 'list' ? -14 : -7); render(); break;
@@ -523,7 +526,7 @@ function TimetableView(root) {
     else if (parts[0] === 'b') s.draft.breaks[parts[1]][parts[2]] = v;
     else s.draft[f] = v;
   });
-  root.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
+  root.addEventListener('change', (e) => { if (attChange(e.target)) return; if (e.target.tagName === 'SELECT') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
   root.addEventListener('submit', (e) => {
     e.preventDefault();
     const s = st.sheet; if (!s) return;

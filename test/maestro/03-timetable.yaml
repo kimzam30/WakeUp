@@ -30,8 +30,9 @@ name: timetable
 - tapOn: { text: "CSP1123.*", index: 0 }
 - tapOn: "Class page"
 - waitForAnimationToEnd
-- assertVisible: "Every week"
-- assertVisible: "Add a task for CSP1123"
+# below the Attendance card (v4 8a)
+- scrollUntilVisible: { element: { text: "Add a task for CSP1123" }, direction: DOWN }
+- scrollUntilVisible: { element: { text: "Every week" }, direction: DOWN }
 - takeScreenshot: shots/tt-07-class-page
 - tapOn: "Back"
 - tapOn: { text: "Close details", optional: true }

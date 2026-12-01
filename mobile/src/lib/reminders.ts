@@ -8,9 +8,9 @@ import * as BackgroundTask from 'expo-background-task';
 import { router } from 'expo-router';
 import { getState, kv, onPlanner, onSettings, setPlanner } from './store';
 import { openJoin } from './open';
-import { Planner } from './shared';
+import { Attendance, Planner } from './shared';
 import { classLabel, fmtTime } from './format';
-import type { Planner as PlannerData, Settings } from './types';
+import type { AttStatus, Planner as PlannerData, Settings } from './types';
 
 const DAYS = 14;
 const MAX = 60; // Android caps scheduled alarms per app; stay well under it
@@ -38,6 +38,8 @@ async function channels() {
   await Notifications.setNotificationCategoryAsync('class', [snooze]);
   await Notifications.setNotificationCategoryAsync('task-one', [{ identifier: 'done', buttonTitle: 'Done', options: bg }, { identifier: 'later', buttonTitle: 'In an hour', options: bg }]);
   await Notifications.setNotificationCategoryAsync('tasks', [{ identifier: 'later', buttonTitle: 'Remind me in an hour', options: bg }]);
+  // after a class (v4 8a): Were you there? Marking works without opening WakeUp
+  await Notifications.setNotificationCategoryAsync('attend', [{ identifier: 'att-present', buttonTitle: 'Yes', options: bg }, { identifier: 'att-late', buttonTitle: 'Late', options: bg }, { identifier: 'att-absent', buttonTitle: 'Missed', options: bg }]);
   const stop = { identifier: 'focus-stop', buttonTitle: 'Stop', options: bg };
   await Notifications.setNotificationCategoryAsync('focus-running', [{ identifier: 'focus-pause', buttonTitle: 'Pause', options: bg }, stop]);
   await Notifications.setNotificationCategoryAsync('focus-paused', [{ identifier: 'focus-resume', buttonTitle: 'Resume', options: bg }, stop]);
@@ -75,6 +77,19 @@ function plan(p: PlannerData, s: Settings, now = Date.now()): Plan[] {
         title: `${classLabel(o.cls, s.classLabel)} in ${mins} minutes`,
         body: [`${fmtTime(o.start)}–${fmtTime(o.end)}`, where, Planner.notesLine(o.notes)].filter(Boolean).join(' · '),
         data: { kind: 'class', link, classId: o.cls.id, date: o.date, label: classLabel(o.cls, s.classLabel), startsAt: o.startsAt, start: o.start },
+      });
+    }
+  }
+  // when a class ends: "Were you there?" with Yes / Late / Missed (v4 8a). The next two days only, so the class and
+  // task reminders keep their room under Android's alarm limit; classes with "Ask when the class ends" off are skipped.
+  if (s.notify.timetable !== false) {
+    for (const o of Planner.upcoming(p, new Date(now), 2)) {
+      const at = Planner.at(o.date, o.end);
+      if (at <= now || !Attendance.settingsOf(o.cls).ask || Attendance.markFor(p, o.ref, o.date)) continue;
+      out.push({
+        id: `a-${o.ref}-${o.date}`, at, channel: 'classes', category: 'attend',
+        title: `${classLabel(o.cls, s.classLabel)} just ended`, body: 'Were you there?',
+        data: { kind: 'attend', ref: o.ref, date: o.date, classId: o.cls.id },
       });
     }
   }
@@ -165,6 +180,8 @@ export function rescheduleSoon(ms = 1500) { if (soon) clearTimeout(soon); soon =
 // (`startNotificationActions`), so it uploads to your other devices like a normal tick.
 const SNOOZED = '-snz-';
 const PENDING_DONE = 'notify.pendingDone';
+const PENDING_MARKS = 'notify.pendingMarks';
+type PendingMark = { ref: string; date: string; classId: string; status: AttStatus };
 let live = false;
 function seen(key: string) {
   const list = kv.get<string[]>('notify.handled', []);
@@ -178,8 +195,16 @@ function applyPendingDone() {
   kv.set(PENDING_DONE, []);
   setPlanner((p) => ({ tasks: p.tasks.map((t) => (ids.includes(t.id) && !t.done ? { ...t, done: true, doneAt: Date.now() } : t)) }));
 }
+function applyPendingMarks() {
+  const list = kv.get<PendingMark[]>(PENDING_MARKS, []);
+  if (!list.length) return;
+  kv.set(PENDING_MARKS, []);
+  setPlanner((p) => ({ changes: list.reduce((q, m) => Attendance.setMark(q, m, m.status), p).changes }));
+}
 // called once sync has restored your sign-in (app/_layout.tsx)
-export function startNotificationActions() { live = true; applyPendingDone(); }
+export function startNotificationActions() { live = true; applyPendingDone(); applyPendingMarks(); }
+// marked in the app: the "Were you there?" notification for it goes away
+export function dismissAsk(ref: string, date: string) { Notifications.dismissNotificationAsync(`a-${ref}-${date}`).catch(() => {}); }
 // A background task gets the notification as Android stored it: a scheduled notification's data arrives as a JSON
 // string (`dataString`), not as `data` (seen on the emulator: Done did nothing until this read both).
 type Data = Record<string, string | number | null>;
@@ -215,6 +240,10 @@ async function act(r: Notifications.NotificationResponse) {
   }
   else if (a === 'snooze') await snoozeCopy(n, SNOOZE_CLASS);
   else if (a === 'later') await snoozeCopy(n, SNOOZE_TASKS);
+  else if (a.startsWith('att-') && typeof d.ref === 'string' && typeof d.date === 'string' && typeof d.classId === 'string') {
+    kv.set(PENDING_MARKS, [...kv.get<PendingMark[]>(PENDING_MARKS, []), { ref: d.ref, date: d.date, classId: d.classId, status: a.slice(4) as AttStatus }]);
+    if (live) applyPendingMarks();
+  }
   else if (a === 'done' && typeof d.taskId === 'string') {
     kv.set(PENDING_DONE, [...kv.get<string[]>(PENDING_DONE, []), d.taskId]);
     if (live) applyPendingDone();
@@ -234,6 +263,7 @@ function handle(r: Notifications.NotificationResponse | null) {
   if (d.kind === 'class' && d.classId) { router.navigate({ pathname: '/classes/[id]', params: { id: d.classId } }); return; }
   if (d.kind === 'class') { router.navigate('/timetable'); return; }
   if (d.kind === 'tasks') router.navigate('/tasks');
+  if (d.kind === 'attend' && d.classId) router.navigate({ pathname: '/classes/[id]', params: { id: d.classId } });
 }
 let handledLaunch = false;
 export function listenForTaps() {

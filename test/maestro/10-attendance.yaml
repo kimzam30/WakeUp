@@ -1,0 +1,33 @@
+# Attendance (v4 Phase 8a): the class page's card, marking a past class from its list, and the rule setting.
+# fresh.yaml's class meets once a week and has no semester dates, so the card shows counts, not "can miss".
+appId: my.kimzam.wakeup
+name: attendance
+---
+- runFlow: sub/fresh.yaml
+- tapOn: "Search"
+- inputText: "csp1123"
+- tapOn: "Mini IT Project"
+- scrollUntilVisible: { element: { text: "Attendance" }, direction: DOWN }
+- assertVisible: "Nothing marked yet"
+- takeScreenshot: shots/att-01-card
+# mark the latest past class as missed
+- tapOn: { text: "Not marked", index: 0 }
+- assertVisible: "Excused"
+- tapOn: "Missed"
+- tapOn: "Done"
+- assertVisible: "0% there"
+- assertVisible: { text: "Missed", index: 0 }
+- takeScreenshot: shots/att-02-marked
+# change it again, then take the mark away
+- tapOn: { text: "Missed", index: 0 }
+- tapOn: "There"
+- tapOn: "Done"
+- assertVisible: "100% there"
+# the rule
+- tapOn: "Rule 80%"
+- tapOn: "Raise the rule"
+- assertVisible: "85%"
+- tapOn: "Late counts as there"
+- takeScreenshot: shots/att-03-settings
+- tapOn: "Close"
+- assertVisible: "Rule 85%"

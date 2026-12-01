@@ -2,9 +2,9 @@
 // Validates a timetable + task list ("planner") wherever it comes from: disk, the UI, an imported file or the cloud.
 // Shared by the desktop app and the Android app, so both accept exactly the same data.
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('../ui/planner-core.js'));
-  else root.PlannerSchema = factory(root.Planner);
-}(typeof self !== 'undefined' ? self : this, (Planner) => {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../ui/planner-core.js'), require('../ui/attendance-core.js'));
+  else root.PlannerSchema = factory(root.Planner, root.Attendance);
+}(typeof self !== 'undefined' ? self : this, (Planner, Attendance) => {
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const text = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
   const num = (v, lo, hi, d) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
@@ -48,6 +48,8 @@
         // their shape (and don't re-sync); older versions ignore them.
         ...(httpsLink(c.course) ? { course: httpsLink(c.course) } : null),
         ...(para(c.notes, 2000) ? { notes: para(c.notes, 2000) } : null),
+        // attendance settings (v4, 8a): only the ones you changed (rule %, late counts, ask after class)
+        ...(Attendance.cleanSettings(c.attendance) ? { attendance: Attendance.cleanSettings(c.attendance) } : null),
       };
     });
     const classIds = new Set(classes.map((c) => c.id));
@@ -55,7 +57,7 @@
     // A replacement has its own kind and section; a note points at its meeting with `ref` (a session id, or the id
     // of the replacement or move that created the meeting) and the date.
     const changes = (Array.isArray(r.changes) ? r.changes : []).slice(-1000).filter(isObj).map((x) => {
-      const type = oneOf(x.type, ['cancelled', 'online', 'moved', 'replacement', 'note'], null);
+      const type = oneOf(x.type, ['cancelled', 'online', 'moved', 'replacement', 'note', 'attendance'], null);
       const c = {
         id: ident(x.id, 'x'), type,
         sessionId: sessionIds.has(x.sessionId) ? x.sessionId : null, classId: classIds.has(x.classId) ? x.classId : null,
@@ -64,8 +66,10 @@
       };
       if (type === 'replacement') { c.kind = oneOf(x.kind, ['lecture', 'tutorial', 'lab'], 'lecture'); c.section = text(x.section, 20); }
       if (type === 'note') { c.tag = oneOf(x.tag, Object.keys(Planner.NOTE_TAGS), 'other'); c.ref = typeof x.ref === 'string' && /^[a-z0-9-]{1,40}$/.test(x.ref) ? x.ref : null; }
+      // attendance (v4, 8a): one meeting marked present / late / absent / excused; older versions drop it
+      if (type === 'attendance') { c.ref = typeof x.ref === 'string' && /^[a-z0-9-]{1,40}$/.test(x.ref) ? x.ref : null; c.status = oneOf(x.status, Attendance.STATUSES, null); c.sessionId = null; }
       return c;
-    }).filter((x) => x.type && x.date && (x.type === 'replacement' ? x.classId && x.start && x.end > x.start : x.type === 'note' ? x.classId && x.ref && (x.note || x.tag !== 'other') : x.sessionId)
+    }).filter((x) => x.type && x.date && (x.type === 'replacement' ? x.classId && x.start && x.end > x.start : x.type === 'note' ? x.classId && x.ref && (x.note || x.tag !== 'other') : x.type === 'attendance' ? x.classId && x.ref && x.status : x.sessionId)
       && (x.type !== 'moved' || x.toDate) && (!x.start || !x.end || x.end > x.start));
     const tasks = (Array.isArray(r.tasks) ? r.tasks : []).slice(0, 1000).filter(isObj).map((t) => ({
       id: ident(t.id, 't'), text: text(t.text, 300), done: bool(t.done, false), due: ymd(t.due),

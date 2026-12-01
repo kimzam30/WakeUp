@@ -15,6 +15,7 @@ import { openInApp, openJoin } from '../../lib/open';
 import { DAYS, KIND, classLabel, countdown, fmtDate, fmtTime } from '../../lib/format';
 import { toggleTask } from '../../ui/actions';
 import { Button, Card, Empty, Head, IconButton, Line, Txt, useLayout } from '../../ui/kit';
+import { AttendanceCard } from '../../ui/Attendance';
 import { Icon } from '../../ui/Icon';
 import { R, S, useTheme } from '../../ui/theme';
 import type { Task } from '../../lib/types';
@@ -101,6 +102,8 @@ export default function ClassPage() {
         <Action icon="target" label="Focus" onPress={() => { focus.start(null, cls.id); router.push('/focus'); }} />
         <Action icon="plus" label="Add task" onPress={() => input.current?.focus()} />
       </View>
+
+      <AttendanceCard cls={cls} />
 
       <View>
         <Head title="Due" count={due.length} />

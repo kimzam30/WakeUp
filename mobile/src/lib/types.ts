@@ -1,12 +1,16 @@
 export type Kind = 'lecture' | 'tutorial' | 'lab';
 export type Session = { id: string; kind: Kind; section: string; day: number; start: string; end: string; venue: string; mode: 'campus' | 'online'; link: string };
-export type ClassItem = { id: string; code: string; name: string; icon: string; color: string; sessions: Session[]; course?: string; notes?: string }; // course: its Ebwise page
+export type ClassItem = { id: string; code: string; name: string; icon: string; color: string; sessions: Session[]; course?: string; notes?: string; attendance?: AttendanceSettings }; // course: its Ebwise page
+// attendance (v4 8a): only the settings you changed; the defaults are rule 80, late counts, ask after class
+export type AttendanceSettings = { rule?: number; late?: boolean; ask?: boolean };
+export type AttStatus = 'present' | 'late' | 'absent' | 'excused';
 export type NoteTag = 'quiz' | 'test' | 'consultation' | 'presentation' | 'bring' | 'other';
 export type Change = {
-  id: string; type: 'cancelled' | 'online' | 'moved' | 'replacement' | 'note'; sessionId: string | null; classId: string | null; date: string; toDate: string | null;
+  id: string; type: 'cancelled' | 'online' | 'moved' | 'replacement' | 'note' | 'attendance'; sessionId: string | null; classId: string | null; date: string; toDate: string | null;
   start: string | null; end: string | null; venue: string; link: string; note: string;
   kind?: Kind; section?: string; // replacement
   tag?: NoteTag; ref?: string | null; // note: what it is, and which class meeting (a session id, or a replacement or move id)
+  status?: AttStatus; // attendance: how you marked that meeting (ref + date say which)
 };
 export type Task = { id: string; text: string; done: boolean; due: string | null; classId: string | null; created: number; doneAt: number | null; exam?: boolean; event?: boolean; at?: string | null; end?: string | null; venue?: string };
 export type Semester = { name: string; start: string | null; end: string | null; breaks: { start: string; end: string; label: string }[] };

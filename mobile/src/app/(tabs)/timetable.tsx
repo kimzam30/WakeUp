@@ -7,6 +7,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card, Chip, Divider, Empty, Field, Head, IconButton, Line, Page, Pick, Row, Segmented, Sheet, Txt, useLayout } from '../../ui/kit';
 import { ClassIcon } from '../../ui/ClassBits';
+import { AttBadge, AttOcc } from '../../ui/Attendance';
 import { SwipePager } from '../../ui/motion';
 import { DateField, TimeField } from '../../ui/DateField';
 import { Icon } from '../../ui/Icon';
@@ -140,6 +141,7 @@ export default function Timetable() {
                     {o.notes?.length ? <Txt kind="small" numberOfLines={2} style={{ color: c.warn, fontWeight: '600' }}>{Planner.notesLine(o.notes)}</Txt> : null}
                   </View>
                   {STATUS[o.status] ? <Chip small label={STATUS[o.status][0]} tone={STATUS[o.status][1]} /> : null}
+                  <AttBadge o={o} />
                 </Line>
               )) : items.length ? null : <Line first><Txt muted>No classes today.</Txt></Line>}
             </View>
@@ -444,6 +446,7 @@ function OccurrenceBody({ o, onDone }: { o: Occurrence; onDone: () => void }) {
         <Row><Icon name={o.mode === 'online' ? 'video' : 'pin'} color={c.muted} size={18} /><Txt selectable style={{ flex: 1 }}>{o.mode === 'online' ? 'Online' : o.venue || 'Venue not set'}</Txt></Row>
       </Card>
       {note ? <Txt muted>{note}</Txt> : null}
+      {!sub ? <AttOcc o={o} /> : null}
       {o.link && o.live ? <Button kind="primary" icon="video" label="Join meeting" onPress={() => { openJoin(o.link!).catch(() => {}); }} /> : null}
       {sub ? (
         <View style={{ gap: S(3) }}>

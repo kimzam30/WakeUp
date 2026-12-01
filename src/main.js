@@ -129,6 +129,7 @@ function signInAgain(id, wc) {
   wc.executeJavaScript(`document.querySelector(${JSON.stringify(sso.click)})?.click()`).catch(() => {});
 }
 const Planner = require('./ui/planner-core.js');
+const Attendance = require('./ui/attendance-core.js');
 const Look = require('./ui/look-core.js');
 let SERVICES = []; let byId = {};
 let FILES = []; // open documents and screenshots: [{id, name, src, partition, from, ts}]
@@ -1771,8 +1772,34 @@ function headsUp(day) {
   n.on('click', () => { showWindow(); send('cmd', { name: 'open', arg: 'timetable' }); });
   n.show();
 }
+// ---- attendance (v4 8a): when a class ends, WakeUp's notice asks "Were you there?" with Yes / Late / Missed.
+// One ask per meeting; ignoring it leaves the class "Not marked". Classes with "Ask when the class ends" off are skipped.
+let askTimer = null; const asked = new Set(); let askedDay = '';
+function scheduleAsk() {
+  clearTimeout(askTimer);
+  const today = Planner.today(); if (today !== askedDay) { askedDay = today; asked.clear(); }
+  if (state.settings.notify.timetable === false) return;
+  const now = Date.now();
+  for (const o of Attendance.toAsk(state.planner, today, now)) {
+    if (!asked.has(o.key) && now - Planner.at(o.date, o.end) < 2 * 3600e3) askAbout(o); // not hours later (WakeUp was closed)
+  }
+  const ends = Planner.occurrencesOn(today, state.planner).filter((o) => o.live && Attendance.settingsOf(o.cls).ask).map((o) => Planner.at(o.date, o.end)).filter((t) => t > now);
+  const next = ends.length ? Math.min(...ends) : Infinity;
+  askTimer = setTimeout(scheduleAsk, Math.min(next - now + 1500, 30 * 60e3));
+}
+function askAbout(o) {
+  asked.add(o.key);
+  const title = `${labelFor(o.cls)} just ended`;
+  const mark = (label, status) => ({ label, mark: { ref: o.ref, date: o.date, classId: o.classId, status } });
+  send('notice', { id: `att:${o.key}`, kind: 'info', sticky: true, title, detail: 'Were you there?', actions: [mark('Yes', 'present'), mark('Late', 'late'), mark('Missed', 'absent')] });
+  if (Notification.isSupported() && (!win || win.isDestroyed() || !win.isVisible() || !win.isFocused())) {
+    const n = new Notification({ title, body: 'Were you there? Answer Yes, Late or Missed in WakeUp.', icon: ICON });
+    n.on('click', () => showWindow());
+    n.show();
+  }
+}
 function scheduleReminder() {
-  scheduleEvening();
+  scheduleEvening(); scheduleAsk();
   clearTimeout(reminderTimer);
   const day = Planner.today(); if (day !== remindedDay) { remindedDay = day; reminded.clear(); } // only today's matter
   const lead = state.settings.reminders * 60e3;

@@ -1024,3 +1024,46 @@ body.pop.finding .pop-tabs { top: 40px; }
 .tip-x::after { content: ""; position: absolute; inset: -4px; }
 .switch::after { content: ""; position: absolute; inset: -4px -2px; }
 .link::after { content: ""; position: absolute; inset: -4px -2px; }
+
+/* ---------- attendance (v4 8a, attendance.js) ---------- */
+.att-h { display: flex; align-items: center; justify-content: space-between; gap: 0.6154rem; }
+.att-head { margin: 0.1538rem 0 0; font-size: 1.3846rem; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
+.att-head.warn { color: var(--warn); } .att-head.bad { color: var(--bad); }
+.att-dots { display: flex; flex-wrap: wrap; gap: 0.3846rem; margin: 0.6154rem 0 0.3077rem; }
+.att-dot { width: 0.9231rem; height: 0.9231rem; border-radius: 50%; position: relative; flex: none; }
+.att-dot.present { background: var(--good, #1f9d63); } .att-dot.late { background: var(--warn); } .att-dot.absent { background: var(--bad); } .att-dot.excused { background: var(--violet); }
+.att-dot.none { background: var(--sunken); box-shadow: inset 0 0 0 1.5px var(--faint); }
+.att-dot.future { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.att-dot.cancel::after { content: ""; position: absolute; left: 0.1538rem; right: 0.1538rem; top: calc(50% - 1px); height: 2px; border-radius: 1px; background: var(--faint); }
+.att-list { margin-top: 0.4615rem; }
+.att-row { display: flex; align-items: center; gap: 0.6154rem; min-height: 2.6154rem; flex-wrap: wrap; }
+.att-row small { display: block; color: var(--muted); font-size: 0.8462rem; }
+.att-chip { cursor: pointer; border: 0; }
+.att-chip.present { background: color-mix(in srgb, var(--good, #1f9d63) 14%, var(--bg)); color: var(--good, #1f9d63); }
+.att-chip.late { background: var(--warn-bg); color: var(--warn); } .att-chip.absent { background: var(--bad-bg); color: var(--bad); } .att-chip.excused { background: var(--violet-bg); color: var(--violet); }
+.att-pick { display: flex; flex-wrap: wrap; gap: 0.3077rem; }
+.att-pick .btn[aria-pressed="true"].att-present { background: var(--good, #1f9d63); color: #fff; border-color: transparent; }
+.att-pick .btn[aria-pressed="true"].att-late { background: var(--warn); color: #fff; border-color: transparent; }
+.att-pick .btn[aria-pressed="true"].att-absent { background: var(--bad); color: #fff; border-color: transparent; }
+.att-pick .btn[aria-pressed="true"].att-excused { background: var(--violet); color: #fff; border-color: transparent; }
+.att-set { margin: 0.6154rem 0; padding: 0.4615rem 0.9231rem; border-radius: var(--r-lg); background: var(--sunken); display: flex; flex-direction: column; }
+.att-set-row { display: flex; align-items: center; gap: 0.9231rem; padding: 0.4615rem 0; cursor: pointer; }
+.att-set-row + .att-set-row { border-top: 1px solid var(--line); }
+.att-set-row small { display: block; color: var(--muted); font-size: 0.8462rem; }
+.att-set-row input[type="checkbox"] { width: 1.2308rem; height: 1.2308rem; accent-color: var(--accent); }
+.stepper { display: inline-flex; align-items: center; gap: 0.1538rem; }
+.stepper b { min-width: 2.7692rem; text-align: center; font-variant-numeric: tabular-nums; }
+.att-occ { display: flex; align-items: center; gap: 0.7692rem; flex-wrap: wrap; margin: 0 1.3846rem 0.7692rem; }
+.b-att { position: absolute; top: 0.3077rem; right: 0.3077rem; width: 1.2308rem; height: 1.2308rem; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.ag-row .b-att { position: static; flex: none; }
+.b-att svg { width: 0.7692rem; height: 0.7692rem; stroke-width: 3; }
+.b-att.present { background: var(--good, #1f9d63); } .b-att.late { background: var(--warn); } .b-att.absent { background: var(--bad); } .b-att.excused { background: var(--violet); }
+.b-att.none { box-shadow: inset 0 0 0 1.5px var(--faint); }
+.att-today { display: flex; flex-direction: column; gap: 0.6154rem; }
+.att-warn { display: flex; gap: 0.7692rem; align-items: flex-start; padding: 0.9231rem 1.0769rem; border-radius: var(--r-lg); background: var(--warn-bg); color: var(--warn); }
+.att-warn.bad { background: var(--bad-bg); color: var(--bad); }
+.att-warn svg { width: 1.2308rem; height: 1.2308rem; flex: none; margin-top: 0.1538rem; }
+.att-warn b { display: block; } .att-warn span { font-size: 0.9231rem; }
+.att-ask { display: flex; align-items: center; gap: 0.9231rem; flex-wrap: wrap; padding: 0.9231rem 1.0769rem; border-radius: var(--r-lg); background: var(--raised); border: 1px solid var(--line); }
+.att-ask .bar { align-self: stretch; width: 0.3077rem; border-radius: 0.1538rem; background: var(--c); flex: none; }
+.att-ask b { display: block; } .att-ask .muted { font-size: 0.9231rem; }
