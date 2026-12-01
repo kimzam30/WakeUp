@@ -16,6 +16,8 @@ function showNotice(n) {
   const prev = NOTICES.get(id);
   clearTimeout(prev?.timer);
   const next = { ...prev, ...n, id, ts: Date.now() };
+  // something went wrong: offer to report it, filled in (v4, 8e). Not for being offline, which isn't a bug.
+  if (next.kind === 'error' && id !== 'net' && typeof reportAction === 'function' && !(next.actions || []).some((a) => a.label === 'Report')) next.actions = [...(next.actions || []), reportAction(next)].slice(-3);
   NOTICES.set(id, next);
   // something new started: nudge the Activity button, where it shows
   if (isLive(next) && !(prev && isLive(prev))) { const b = $('#dlBtn'); b?.classList.remove('bump'); void b?.offsetWidth; b?.classList.add('bump'); }

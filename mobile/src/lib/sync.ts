@@ -158,11 +158,39 @@ export async function submitPreset(row: { name: string; data: unknown; note: str
   if (error) throw new Error(/up to 5/.test(error.message) ? 'You can suggest up to 5 universities a day.' : 'The suggestion didn’t go through. Check your connection and try again.');
 }
 
+// The calendar link (v4, 8b): one secret link per account, made and reset by the server (wakeup_ics_link)
+export async function calendarLink(action: 'get' | 'create' | 'reset' | 'stop', o: { tz?: string; tasks?: boolean } = {}): Promise<string | null> {
+  if (!getState().sync.signedIn) throw new Error('Sign in with Google first (Account and sync). The link shows your timetable from the cloud.');
+  const { data, error } = await sb.rpc('wakeup_ics_link', { action, tz: o.tz ?? null, tasks: typeof o.tasks === 'boolean' ? o.tasks : null });
+  if (error) throw new Error(kindOf(error) === 'offline' ? 'You’re offline. Try again when you’re connected.' : 'Couldn’t reach the calendar link. Try again later.');
+  return (data as string | null) ?? null;
+}
+// Feedback (v4, 8e), signed in: straight into wakeup_feedback, the screenshot into your own folder
+export async function sendFeedbackSigned(row: { kind: string; message: string; details: unknown; email: string | null }, shot: { ext: string; type: string; bytes: ArrayBuffer } | null) {
+  if (!user) throw new Error('not signed in');
+  let path: string | null = null;
+  if (shot) {
+    path = `${user.id}/${Crypto.randomUUID()}.${shot.ext}`;
+    const { error } = await sb.storage.from('feedback').upload(path, shot.bytes, { contentType: shot.type });
+    if (error) path = null;
+  }
+  const { error } = await sb.from('wakeup_feedback').insert({ ...row, shot: path });
+  if (error) throw new Error(/up to 5/.test(error.message) ? 'You can send up to 5 reports a day.' : kindOf(error) === 'offline' ? 'offline' : 'It didn’t go through. Try again later.');
+}
+export type Report = { id: string; kind: 'bug' | 'idea' | 'question'; message: string; status: 'new' | 'seen' | 'fixed' | 'wontfix'; fixed_in: string | null; reply: string | null; created_at: string };
+export async function myReports(): Promise<Report[] | null> {
+  if (!user || !getState().sync.signedIn) return null;
+  const { data, error } = await sb.from('wakeup_feedback').select('id, kind, message, status, fixed_in, reply, created_at').order('created_at', { ascending: false }).limit(20);
+  if (error) throw new Error('Couldn’t load your reports.');
+  return data as Report[];
+}
+
 export async function deleteCloudData() {
   if (!user || expired) throw new Error('Sign in first, so WakeUp can reach your cloud data.');
   const myGen = ++gen; // stops a flush or first sync that's under way from uploading after the delete
   await stopRealtime(); if (timer) clearTimeout(timer);
   await (flushing ?? Promise.resolve()).catch(() => {}); await (firstRun ?? Promise.resolve()).catch(() => {});
+  await sb.rpc('wakeup_ics_link', { action: 'stop' }); // the calendar link goes too (v4, 8b)
   for (const table of ['wakeup_planner_items', 'wakeup_settings']) {
     const { error } = await sb.from(table).delete().eq('user_id', user.id);
     if (error) { if (myGen === gen) catchUp(); throw new Error(friendlyNet(error, 'Couldn’t delete your cloud data')); }

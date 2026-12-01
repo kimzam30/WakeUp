@@ -10,7 +10,7 @@ import { R, S, useTheme } from '../../ui/theme';
 import { SECTIONS, SectionBody, type SecId } from '../../ui/SettingsSections';
 import { useStore } from '../../lib/store';
 
-const GROUPS: SecId[][] = [['notify', 'timetable', 'apps', 'you'], ['privacy', 'updates', 'about']];
+const GROUPS: SecId[][] = [['notify', 'timetable', 'apps', 'you'], ['privacy', 'updates', 'help', 'about']];
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function SettingsHome() {

@@ -104,6 +104,7 @@ function TasksView(root) {
       <div class="t-main">${text}<div class="t-meta">
         ${t.exam ? `<span class="exam-chip">${btnSvg('exam')}Exam</span><input class="mini-in" type="time" name="at" value="${esc(t.at || '')}" aria-label="Exam start time"><input class="mini-in venue" name="venue" value="${esc(t.venue || '')}" placeholder="Where" maxlength="80" aria-label="Exam venue">` : ''}
         ${c ? `<span class="cls-chip" data-c="${esc(c.color)}"><i></i>${esc(classFull(c))}</span>` : ''}
+        ${t.lms ? `<span class="lms-chip${t.lms.gone ? ' gone' : ''}" title="${t.lms.gone ? 'It isn’t on the site any more. Delete it if it’s not needed.' : 'Imported from your learning site’s calendar'}">${t.lms.gone ? `Removed on ${esc(t.lms.site)}` : `${esc(t.lms.site)}${t.lms.at ? ` · ${esc(t.lms.at)}` : ''}`}</span>` : ''}
         <label class="due-chip${late ? ' late' : ''}"><span>${t.due ? esc(dueLabel(t.due, today)) : 'Add date'}</span><input type="date" name="due" value="${esc(t.due || '')}" aria-label="Due date"></label>
       </div></div>
       ${t.done ? '' : `<button class="hbtn fo${Focus.taskId() === t.id ? ' on' : ''}" data-act="focus-task" aria-label="Focus on this task" title="Focus on this task for ${Focus.lengths().focus} minutes">${btnSvg('target')}</button>`}

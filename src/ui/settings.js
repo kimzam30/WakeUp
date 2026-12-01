@@ -1,10 +1,10 @@
 'use strict';
-/* global LookCore, Legal, hub, $, h, svg, S16, btnSvg, esc, glyph, APPS, SV, SET, META, DL, render, commit, L, settingsOpen:writable, dlOpen:writable, menuOpen, liveNotices, drawNoticeList, toggleMenu, applyPayload, KEYS_HTML, closePopover, closeOverlay */
+/* global timetableExtras, helpSection, fixedForYou, extrasSubmit, LookCore, Legal, hub, $, h, svg, S16, btnSvg, esc, glyph, APPS, SV, SET, META, DL, render, commit, L, settingsOpen:writable, dlOpen:writable, menuOpen, liveNotices, drawNoticeList, toggleMenu, applyPayload, KEYS_HTML, closePopover, closeOverlay */
 // Settings page (Ctrl+,) and Downloads panel (Ctrl+J). Every change goes to main, which validates,
 // applies and sends the result back through applyPayload().
 
 // ---------- settings ----------
-const SECTIONS = [['general', 'General'], ['apps', 'Apps'], ['timetable', 'Timetable'], ['performance', 'Performance'], ['downloads', 'Downloads & screenshots'], ['links', 'Links & documents'], ['appearance', 'Appearance'], ['privacy', 'Privacy & Legal'], ['updates', 'Updates'], ['about', 'About']];
+const SECTIONS = [['general', 'General'], ['apps', 'Apps'], ['timetable', 'Timetable'], ['performance', 'Performance'], ['downloads', 'Downloads & screenshots'], ['links', 'Links & documents'], ['appearance', 'Appearance'], ['privacy', 'Privacy & Legal'], ['updates', 'Updates'], ['help', 'Help & feedback'], ['about', 'About']];
 let setTab = 'general';
 let appForm = null; // null | {id?, name, url, color, own, error}
 let confirmRemove = null; // custom app id waiting for confirmation
@@ -254,7 +254,8 @@ function sectionHtml(tab) {
         + row('Weeks start on', '', seg('weekStart', S.weekStart, [[1, 'Monday'], [0, 'Sunday']], 'Weeks start on')))
       + group('Backup and sharing',
         row('Export your timetable', 'Save your classes, changes and tasks to a file, to back them up or share the timetable with classmates.', '<button class="btn small" data-act="tt-export">Export…</button>')
-        + row('Import a timetable', 'Replaces your classes with the ones in the file. Your tasks are kept, and any tasks in the file are added.', '<button class="btn small" data-act="tt-import">Import…</button>'));
+        + row('Import a timetable', 'Replaces your classes with the ones in the file. Your tasks are kept, and any tasks in the file are added.', '<button class="btn small" data-act="tt-import">Import…</button>'))
+      + timetableExtras();
   }
   if (tab === 'performance') {
     const small = META.memoryGB && META.memoryGB <= 8;
@@ -300,8 +301,9 @@ function sectionHtml(tab) {
   if (tab === 'privacy') return privacyHtml();
   if (tab === 'updates') {
     return group('', row(`WakeUp ${esc(META.version || '')}`, 'The version on this computer.'))
-      + `<section class="set-group"><h2>New versions</h2><div class="set-card" data-update-card>${updateRow()}</div></section>`;
+      + `<section class="set-group"><h2>New versions</h2><div class="set-card" data-update-card>${updateRow()}</div></section>` + fixedForYou();
   }
+  if (tab === 'help') return helpSection();
   return group('WakeUp',
     row(`Version ${esc(META.version || '')}`, 'Problems are written to a log file. Attach it if you report a bug.', '<button class="btn small" data-act="logs">Open log folder</button>')
     + row('Reset layout', 'Close every app and split and go back to Today. Your sign-ins, timetable and tasks stay.', '<button class="btn small" data-act="reset-layout">Reset</button>'))
@@ -365,6 +367,7 @@ function renderSettings() {
           .catch((err) => { signinMsg = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); })
           .finally(() => { f.password.value = ''; renderSettings(); });
       } else if (e.target.dataset.form === 'suggest') sendSuggestion(e);
+      else if (e.target.dataset.form?.startsWith('x-')) extrasSubmit(e);
       else onAppSubmit(e);
     });
     el.addEventListener('input', (e) => {
