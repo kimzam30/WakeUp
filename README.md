@@ -51,7 +51,7 @@ WakeUp is a lightweight desktop and Android app that keeps the web apps you use 
 | **Downloads** | Files go straight to your Downloads folder and show progress in a panel. Duplicate names get `(1)`, `(2)`. Files that could run code are never opened automatically. |
 | **Smart links** | `mailto:` links start an email in Outlook and Teams meeting links open in Teams. Other links go to your browser or a WakeUp window, whichever you choose. Right-click any link to copy it, save it, or pick where it opens. |
 | **Ebwise stays signed in** | Ebwise forgets its own sign-in when the app closes; WakeUp signs you back in with your Microsoft 365 account automatically, and reopens any Ebwise PDF you had open. |
-| **Jump to anything** | `Ctrl+K` searches apps, splits, files and actions. |
+| **Search everything** | `Ctrl+K` or `/` on the desktop, the search button on the phone: classes, tasks, exams, notes, days ("tomorrow", "week 7"), apps and actions. All on your device. |
 | **Always know what's happening** | Downloads, signing in, saving, screenshots and errors show as notices at the bottom of the sidebar, with progress and a next step (Retry, View, Show in folder). Each app's title bar says when it's loading, signing in, asleep, offline or stuck. |
 | **A sidebar that fits** | Collapse it to icons with the button at its top, drag its edge to any width (double-click to reset), and it folds by itself on small windows. Splits keep every app usable as the window shrinks. |
 | **Find in page** | `Ctrl+F` in any app, including popped-out windows. |
@@ -119,7 +119,7 @@ After that, WakeUp updates itself: when a new version is out, Today shows a bann
   - **Today** is at the top.
   - Your apps are next. The coral bar shows which one you're looking at, and badges count unread mail and tasks due.
   - Remembered **Splits** and open **Files** are below the apps.
-  - The tools at the bottom are Jump to (`Ctrl+K`), Screenshot, Downloads, Layouts and Settings.
+  - The tools at the bottom are Search (`Ctrl+K` or `/`), Screenshot, Downloads, Layouts and Settings.
 - **Click** an app to show it on its own. **Middle-click** to close it.
 - **Drag** an app from the sidebar onto the screen:
   - drop it on an edge to split;
@@ -144,7 +144,7 @@ Use **Export** to back up your timetable, or share it with classmates, who can *
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+K` | Jump to an app, file or action (`Ctrl+Shift+K` inside Outlook and Teams) |
+| `Ctrl+K` or `/` | Search classes, tasks, dates, apps and actions (`Ctrl+Shift+K` inside Outlook and Teams) |
 | `Ctrl+1` … `Ctrl+9` | Open an app |
 | `Ctrl+Shift+H` | Today |
 | `Ctrl+F` | Find in page |
@@ -239,7 +239,8 @@ src/
     today.js         the Today screen
     timetable.js     Timetable view and editors
     tasks.js         Tasks view
-    switcher.js      Ctrl+K and the shortcut sheet
+    switcher.js      Ctrl+K search and the shortcut sheet
+    search-core.js   the search both apps use (classes, tasks, notes, dates)
     settings.js      Settings page and Downloads panel
     find.js          find-in-page bar
     pop.html/.js     pop-out windows

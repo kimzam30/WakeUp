@@ -185,6 +185,10 @@ export default function Today() {
           <Txt kind="small" muted>{`${DAYS_LONG[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]}${weekText ? ` · ${weekText}` : ''}`}</Txt>
           <Txt kind="display">{`${greeting()}${settings.nickname ? `, ${settings.nickname}` : ''}`}</Txt>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Search" hitSlop={8} onPress={() => { haptic('tap'); router.push('/search'); }}
+          style={({ pressed }) => ({ marginTop: S(1), width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.sunken, transform: [{ scale: pressed ? 0.94 : 1 }] })}>
+          <Icon name="search" size={20} color={c.text} />
+        </Pressable>
         {size === 'compact' ? (
           <Pressable accessibilityRole="button" accessibilityLabel={sync.signedIn ? `Settings, signed in as ${sync.name || sync.email}` : 'Settings'} hitSlop={8} onPress={() => { haptic('tap'); router.push('/settings'); }}
             style={({ pressed }) => ({ marginTop: S(1), borderRadius: 22, transform: [{ scale: pressed ? 0.94 : 1 }] })}>

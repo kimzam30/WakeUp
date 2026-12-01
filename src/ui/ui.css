@@ -301,6 +301,13 @@ kbd { display: inline-block; min-width: 1.3846rem; padding: 1px 0.3846rem; borde
 .sw-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sw-hint { font-size: 0.9231rem; color: var(--muted); }
 .sw-none { color: var(--muted); justify-content: center; cursor: default !important; }
+.sw-group { height: auto !important; padding: 0.6154rem 0.7692rem 0.2308rem !important; font-size: 0.8462rem; font-weight: 600; color: var(--muted); cursor: default !important; background: none !important; }
+.sw-group:first-child { padding-top: 0.3077rem !important; }
+.sw-list li.done .sw-label { color: var(--muted); text-decoration: line-through; }
+.sw-hint { max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-foot { padding: 0.4615rem 1.0769rem 0.6154rem; font-size: 0.8462rem; color: var(--faint); border-top: 1px solid var(--line); }
+.task.flash { animation: flash 1.6s var(--ease); }
+@keyframes flash { 0%, 40% { background: var(--accent-soft); } 100% { background: transparent; } }
 .help-sheet { width: min(55.3846rem, calc(100vw - 3.0769rem)); padding: 1.2308rem 1.5385rem 1.5385rem; }
 .shot-sheet { width: min(43.0769rem, calc(100vw - 3.0769rem)); padding: 1.2308rem 1.3846rem 1.3846rem; user-select: text; }
 .shot-img { display: block; width: 100%; max-height: 23.0769rem; object-fit: contain; margin: 0.3077rem 0 0.7692rem; border-radius: var(--r); background: var(--sunken); box-shadow: 0 0 0 1px var(--line); }

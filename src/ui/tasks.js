@@ -154,5 +154,13 @@ function TasksView(root) {
   }
   Focus.mount($('.focus-box', root));
   render();
-  return { render, focus: () => input.focus() };
+  // Search (Ctrl+K): show one task, opening the done list if it's there, and flash it
+  function reveal(id) {
+    const t = PL.tasks.find((x) => x.id === id); if (!t) return;
+    if (t.done && !st.showDone) { st.showDone = true; render(); }
+    const li = $(`[data-id="${CSS.escape(id)}"]`, list); if (!li) return;
+    li.scrollIntoView({ block: 'center' }); li.classList.remove('flash'); void li.offsetWidth; li.classList.add('flash');
+    li.addEventListener('animationend', () => li.classList.remove('flash'), { once: true });
+  }
+  return { render, reveal, focus: () => input.focus() };
 }

@@ -118,6 +118,7 @@ function SideBar({ state, navigateToTab }: BarProps) {
         ) : <Logo size={32} />}
       </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 2, paddingBottom: S(3) }} showsVerticalScrollIndicator={false}>
+        {item('search', 'Search', <Icon name="search" size={20} color={c.faint} />, false, () => { haptic('tap'); router.push('/search'); })}
         {page('index', 'Today', 'home')}
         {page('timetable', 'Timetable', 'cal')}
         {page('tasks', 'Tasks', 'tasks', due)}

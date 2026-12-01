@@ -14,7 +14,7 @@ let TABH = 34; // the tab strip under it, when an app has more than one tab
 const topOf = (id) => HEADER + (hasTabs(id) ? TABH : 0);
 
 const KEYS_HTML = `<dl class="keys">
-  <div><dt><kbd>Ctrl</kbd><kbd>K</kbd></dt><dd>Jump to an app, file or action</dd></div>
+  <div><dt><kbd>Ctrl</kbd><kbd>K</kbd> or <kbd>/</kbd></dt><dd>Search classes, tasks, dates, apps and actions</dd></div>
   <div><dt><kbd>Ctrl</kbd><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Open an app</dd></div>
   <div><dt><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>H</kbd></dt><dd>Today</dd></div>
   <div><dt><kbd>Ctrl</kbd><kbd>W</kbd></dt><dd>Close app</dd></div>
@@ -436,7 +436,7 @@ function buildSidebar() {
     $('#sidebar').append(grip);
     $('#brand').append(
       h('div', { class: 'brand-row' }, `<span class="mark">${svg(MARK, MARK_VB, 'none')}</span><b>WakeUp</b><button class="hbtn side-toggle" id="sideToggle" title="Collapse the sidebar" aria-label="Collapse the sidebar">${btnSvg('sidebar')}</button>`),
-      tool('searchBtn', 'Jump to an app, file or action (Ctrl+K)', 'Search', 'search', () => openSwitcher(), {}, 'Ctrl K'),
+      tool('searchBtn', 'Search everything (Ctrl+K or /)', 'Search', 'search', () => openSwitcher(), {}, 'Ctrl K'),
       home,
     );
     $('#sideToggle').onclick = toggleSidebar;
@@ -1064,6 +1064,12 @@ document.addEventListener('keydown', (e) => {
   else if (settingsOpen) { if (e.target.closest?.('.app-form')) return; toggleSettings(false); }
   else if (menuOpen) toggleMenu(false);
   else if (homeOpen && visible().length) { homeOpen = false; render(); }
+});
+// "/" opens search, unless you're typing somewhere (web apps get their own "/" key: this is WakeUp's own page only)
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || overlayOpen) return;
+  const t = e.target; if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+  e.preventDefault(); openSwitcher();
 });
 window.addEventListener('online', () => { hub.retryFailed(); for (const id of Object.keys(status)) if (status[id] === 'error') renderStatus(id); });
 window.addEventListener('offline', () => { for (const id of Object.keys(status)) if (status[id] === 'error') renderStatus(id); });

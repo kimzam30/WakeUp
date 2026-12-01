@@ -609,5 +609,12 @@ function TimetableView(root) {
   let shape = '';
   new ResizeObserver(() => { const s = `${tooNarrow()}:${scaled(56)}`; if (s !== shape) { const first = !shape; shape = s; if (!first) render(); } }).observe(root);
   render();
-  return { render, tick };
+  // Search (Ctrl+K) opens things here: a day's week, a class page, one meeting, an exam or event
+  const show = (date) => { st.first = Planner.startOfWeek(date, WEEK_START); st.month = monthOf(date); if (st.view === 'list') st.view = 'week'; render(); };
+  return {
+    render, tick, show,
+    openClass: (id) => { if (PL.classes.some((c) => c.id === id)) openSheet({ type: 'hub', id }); },
+    openOcc: (key, date) => { show(date); const o = findOcc(key, date); if (o) openSheet({ type: 'occ', key: o.key, date: o.date }); },
+    editItem: (id) => { const t = PL.tasks.find((x) => x.id === id); if (t?.due) show(t.due); editItem(id); },
+  };
 }

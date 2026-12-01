@@ -1,0 +1,554 @@
+<title>WakeUp Attendance Draft</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+/* Layout: a control bar (screen, phone theme), then the stage: the phone (or the desktop notice) on the left, notes on the right; stacks on phones.
+   Phone look = v3 direction A "Glass" (Kim's pick): Inter, WakeUp blue as the only accent, glass only on floating chrome. */
+:root{
+  --pg-bg:#eef0f3; --pg-surface:#ffffff; --pg-fg:#15171b; --pg-muted:#5d6370; --pg-line:#dde1e7; --pg-accent:#2b63d9; --pg-accent-bg:#e6edfb;
+  --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --ok:#1f9d63; --late:#c27a12; --miss:#d0453a; --exc:#7c6bd6;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--pg-bg:#0f1114;--pg-surface:#181b20;--pg-fg:#e9ebef;--pg-muted:#9aa0ad;--pg-line:#2a2e36;--pg-accent:#7aa2ff;--pg-accent-bg:#1c2944;color-scheme:dark}}
+:root[data-theme="dark"]{--pg-bg:#0f1114;--pg-surface:#181b20;--pg-fg:#e9ebef;--pg-muted:#9aa0ad;--pg-line:#2a2e36;--pg-accent:#7aa2ff;--pg-accent-bg:#1c2944;color-scheme:dark}
+body{background:var(--pg-bg);color:var(--pg-fg);font:15px/1.55 Inter,system-ui,sans-serif}
+.page{max-width:1180px;margin:0 auto;padding-block:24px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:20px}
+.head{display:flex;flex-direction:column;gap:6px}
+.head h1{margin:0;font-size:26px;letter-spacing:-.01em;text-wrap:balance}
+.head p{margin:0;color:var(--pg-muted);max-width:76ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;background:var(--pg-surface);border:1px solid var(--pg-line);border-radius:14px;padding:10px 12px;position:sticky;top:env(safe-area-inset-top,0px);z-index:20}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--pg-bg);z-index:30}
+.ctl{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.ctl>span{font:500 11px var(--mono);color:var(--pg-muted);text-transform:uppercase;letter-spacing:.06em}
+.seg{display:inline-flex;background:var(--pg-bg);border:1px solid var(--pg-line);border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{all:unset;cursor:pointer;padding:6px 12px;border-radius:999px;font:600 13px Inter,sans-serif;color:var(--pg-muted)}
+.seg button[aria-pressed="true"]{background:var(--pg-surface);color:var(--pg-fg);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg button:focus-visible,.pg-btn:focus-visible{outline:2px solid var(--pg-accent);outline-offset:2px}
+.pg-btn{all:unset;cursor:pointer;font:600 13px Inter,sans-serif;color:var(--pg-accent);padding:6px 10px;border-radius:8px}
+.stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:start}
+@media (max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
+.devicecol{display:flex;justify-content:center;min-width:0}
+.notes{background:var(--pg-surface);border:1px solid var(--pg-line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.notes h2{margin:0;font-size:19px}
+.notes h3{margin:6px 0 0;font:600 11px var(--mono);color:var(--pg-muted);text-transform:uppercase;letter-spacing:.06em}
+.notes p,.notes li{margin:0;font-size:14px}
+.notes ul,.notes ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+.notes .try{background:var(--pg-accent-bg);border-radius:10px;padding:12px 14px}
+.notes .try li{font-size:13.5px}
+.notes .q li{font-size:13.5px}
+.math{font:500 12.5px var(--mono);background:var(--pg-bg);border:1px solid var(--pg-line);border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-x:auto}
+
+/* ================= the phone (direction A, Glass) ================= */
+.phone{--w:390px;--h:844px;position:relative;width:var(--w);height:var(--h);border-radius:54px;overflow:hidden;flex:none;
+  box-shadow:0 0 0 11px #0b0c0e,0 0 0 12px #2a2d33,0 30px 60px rgba(0,0,0,.25);isolation:isolate;
+  background:var(--bg);color:var(--fg);font-family:var(--font);font-size:16px;line-height:1.35;-webkit-font-smoothing:antialiased;user-select:none}
+@media (max-width:440px){.phone{--w:calc(100vw - 40px);--h:calc((100vw - 40px)*2.1);border-radius:40px;box-shadow:0 0 0 8px #0b0c0e,0 18px 40px rgba(0,0,0,.25)}}
+.phone *{box-sizing:border-box}
+.dirA{--font:Inter,system-ui,sans-serif;--bg:#eef1f5;--surface:#ffffff;--surface2:#f5f7fa;--fg:#111317;--muted:#636a77;--faint:#9aa1ad;--line:rgba(17,19,23,.08);
+  --accent:#2b63d9;--accent-ink:#ffffff;--accent-soft:rgba(43,99,217,.12);--r-card:24px;
+  --bar-bg:rgba(255,255,255,.62);--bar-line:rgba(255,255,255,.75);--bar-shadow:0 10px 30px rgba(20,30,60,.16),inset 0 0 0 .5px rgba(0,0,0,.06);--ind:rgba(43,99,217,.14);
+  --sheet:rgba(255,255,255,.9);--toast:rgba(28,30,36,.88);--toast-fg:#fff;--card-shadow:0 1px 2px rgba(20,30,60,.05);
+  --ok-soft:rgba(31,157,99,.13);--late-soft:rgba(194,122,18,.15);--miss-soft:rgba(208,69,58,.13);--exc-soft:rgba(124,107,214,.15);--late-ink:#9a5f08;--miss-ink:#b8362c;
+  --warn-bg:#fff4e0;--warn-fg:#7a4a05;--bad-bg:#fde8e6;--bad-fg:#9c2a21}
+.dirA.dark{--bg:#07080a;--surface:#15171c;--surface2:#1c1f25;--fg:#eef0f4;--muted:#9aa1ad;--faint:#5f6672;--line:rgba(255,255,255,.08);
+  --accent:#4d84f0;--accent-soft:rgba(77,132,240,.18);--bar-bg:rgba(30,33,40,.55);--bar-line:rgba(255,255,255,.12);--bar-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 0 0 .5px rgba(255,255,255,.08);--ind:rgba(255,255,255,.12);
+  --sheet:rgba(24,26,32,.9);--toast:rgba(245,246,248,.92);--toast-fg:#111317;--card-shadow:none;
+  --late-ink:#f0b35c;--miss-ink:#ff8a80;--warn-bg:#2e2310;--warn-fg:#f5c66e;--bad-bg:#341816;--bad-fg:#ff9b92}
+.statusbar{position:absolute;inset:0 0 auto;height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 30px 0 34px;font:600 15px var(--font);z-index:40;pointer-events:none}
+.statusbar .isl{position:absolute;left:50%;top:11px;width:120px;height:34px;margin-left:-60px;background:#000;border-radius:20px}
+.statusbar .sys{display:flex;gap:6px;align-items:center}
+.scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}
+.scroller::-webkit-scrollbar{display:none}
+.content{padding:58px 20px 120px;display:flex;flex-direction:column;gap:20px}
+.homebar{position:absolute;bottom:8px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--fg);opacity:.85;z-index:60;pointer-events:none}
+.lt{font-size:34px;line-height:40px;font-weight:700;letter-spacing:-.02em;margin:0}
+.ti{font-size:22px;line-height:28px;font-weight:650;letter-spacing:-.01em;margin:0}
+.hl{font-size:17px;line-height:22px;font-weight:600;margin:0}
+.bd{font-size:16px;line-height:22px}
+.fn{font-size:13px;line-height:18px;font-weight:500;color:var(--muted)}
+.cap{font-size:11px;line-height:14px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+.row-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.icon{width:20px;height:20px;stroke-width:1.75;flex:none}
+.card{background:var(--surface);border-radius:var(--r-card);box-shadow:var(--card-shadow)}
+.group{background:var(--surface);border-radius:var(--r-card);overflow:hidden}
+.grow{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:52px;position:relative;background:var(--surface)}
+.grow+.grow::before{content:"";position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--line)}
+.grow .grow-t{flex:1;min-width:0}
+.sect{display:flex;flex-direction:column;gap:10px}
+.sect>.row-h{padding:0 4px}
+.linkbtn{all:unset;cursor:pointer;font-size:15px;font-weight:600;color:var(--accent)}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;padding:0 16px;border-radius:999px;font:600 15px var(--font);background:var(--surface2);color:var(--fg);transition:transform .12s cubic-bezier(.23,1,.32,1)}
+.btn:active{transform:scale(.97)}
+.btn .icon{width:18px;height:18px}
+.btn.ok{background:var(--ok);color:#fff}
+.btn.late{background:var(--late-soft);color:var(--late-ink)}
+.btn.miss{background:var(--miss-soft);color:var(--miss-ink)}
+.btn.grow1{flex:1;padding:0 8px}
+.chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--surface2);color:var(--muted);white-space:nowrap}
+.chip .icon{width:14px;height:14px;stroke-width:2.2}
+.chip.present{background:var(--ok-soft);color:var(--ok)}
+.chip.late{background:var(--late-soft);color:var(--late-ink)}
+.chip.absent{background:var(--miss-soft);color:var(--miss-ink)}
+.chip.excused{background:var(--exc-soft);color:var(--exc)}
+.iconbtn{all:unset;cursor:pointer;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--fg);flex:none}
+.iconbtn:active{background:var(--surface2)}
+.phone button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* class page */
+.ptop{display:flex;align-items:center;gap:4px;margin:-6px -12px 0}
+.ptop .t{flex:1;font-weight:600;font-size:15px;color:var(--muted);text-align:center;padding-right:44px}
+.classhead{display:flex;gap:14px;align-items:center}
+.cicon{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;color:#fff;flex:none;font-weight:700;font-size:15px}
+.att{padding:18px;display:flex;flex-direction:column;gap:14px}
+.headroom{font-size:24px;line-height:30px;font-weight:700;letter-spacing:-.015em}
+.headroom.warn{color:var(--late-ink)}
+.headroom.bad{color:var(--miss-ink)}
+.dots{display:flex;flex-wrap:wrap;gap:6px}
+.dot{width:16px;height:16px;border-radius:50%;flex:none;position:relative}
+.dot.present{background:var(--ok)}
+.dot.late{background:var(--late)}
+.dot.absent{background:var(--miss)}
+.dot.excused{background:var(--exc)}
+.dot.unmarked{background:var(--surface2);box-shadow:inset 0 0 0 1.5px var(--faint)}
+.dot.future{background:transparent;box-shadow:inset 0 0 0 1.5px var(--line)}
+.dark .dot.future{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16)}
+.dot.cancel{background:transparent}
+.dot.cancel::after{content:"";position:absolute;left:3px;right:3px;top:7px;height:2px;border-radius:1px;background:var(--faint)}
+.stats{display:flex;gap:16px;flex-wrap:wrap}
+.stats div{display:flex;flex-direction:column}
+.stats b{font-size:17px;font-weight:650}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px}
+.legend span{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.legend .dot{width:10px;height:10px}
+.legend .dot.cancel::after{left:1px;right:1px;top:4px;height:2px}
+.mrow{display:flex;align-items:center;gap:12px;padding:10px 8px 10px 16px;min-height:52px;position:relative}
+.mrow+.mrow::before{content:"";position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--line)}
+.mrow .when{flex:1;min-width:0}
+.mrow button{all:unset;cursor:pointer;border-radius:999px}
+
+/* prompt: lock screen */
+.lock{position:absolute;inset:0;background:linear-gradient(160deg,#28324a,#121620 60%,#0b0d12);color:#fff}
+.lock .clock{position:absolute;top:96px;left:0;right:0;text-align:center}
+.lock .clock b{display:block;font-size:76px;line-height:80px;font-weight:300;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.lock .clock span{font-size:17px;font-weight:500;opacity:.85}
+.notif{position:absolute;left:12px;right:12px;top:330px;border-radius:24px;background:rgba(245,246,248,.82);backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);color:#111317;overflow:hidden;transition:opacity .3s,transform .3s}
+.notif.gone{opacity:0;transform:translateY(-12px);pointer-events:none}
+.notif .nh{display:flex;align-items:center;gap:8px;padding:12px 14px 2px;font-size:13px;color:#4b505b}
+.notif .nh .app{width:20px;height:20px;border-radius:6px;background:#2b63d9;display:grid;place-items:center;color:#fff}
+.notif .nh .app .icon{width:13px;height:13px;stroke-width:2.4}
+.notif .nb{padding:2px 14px 12px}
+.notif .nb b{display:block;font-size:15px;font-weight:600}
+.notif .nb span{font-size:15px}
+.notif .acts{display:grid;grid-template-columns:repeat(3,1fr);border-top:.5px solid rgba(0,0,0,.12)}
+.notif .acts button{all:unset;cursor:pointer;text-align:center;padding:12px 0;font-size:15px;font-weight:600;color:#2b63d9}
+.notif .acts button+button{border-left:.5px solid rgba(0,0,0,.12)}
+.notif .acts button:active{background:rgba(0,0,0,.06)}
+.lock .hint{position:absolute;left:24px;right:24px;top:500px;text-align:center;font-size:13px;opacity:.7}
+.lock .done{position:absolute;left:24px;right:24px;top:340px;text-align:center;opacity:0;transition:opacity .3s .15s;display:flex;flex-direction:column;align-items:center;gap:12px}
+.lock .done.show{opacity:1}
+.lock .done .pill{all:unset;cursor:pointer;font-size:14px;font-weight:600;background:rgba(255,255,255,.16);padding:8px 16px;border-radius:999px}
+
+/* today */
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.top .date{font-size:13px;font-weight:600;color:var(--muted)}
+.avatar{width:38px;height:38px;border-radius:50%;background:#c9b8a6;display:grid;place-items:center;color:#3b2f24;font:700 14px var(--font);flex:none}
+.ended{padding:16px;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden}
+.ended .stripe{position:absolute;left:0;top:0;bottom:0;width:5px}
+.acts3{display:flex;gap:8px}
+.alert{border-radius:var(--r-card);padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+.alert.warn{background:var(--warn-bg);color:var(--warn-fg)}
+.alert.bad{background:var(--bad-bg);color:var(--bad-fg)}
+.alert .icon{margin-top:1px}
+.alert b{display:block;font-size:15px;line-height:20px}
+.alert span{font-size:13.5px;line-height:18px;opacity:.9}
+.now{padding:16px;display:flex;gap:12px;align-items:center;position:relative;overflow:hidden}
+.now .stripe{position:absolute;left:0;top:0;bottom:0;width:5px}
+.tabbar{position:absolute;z-index:30;display:flex;left:16px;right:16px;bottom:24px;height:64px;border-radius:32px;background:var(--bar-bg);backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7);box-shadow:var(--bar-shadow);border:.5px solid var(--bar-line);padding:0 6px}
+.tabbar span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted);font-size:11px;font-weight:600;border-radius:26px;margin:6px 0}
+.tabbar span.on{color:var(--accent);background:var(--ind)}
+
+/* timetable */
+.daystrip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.daystrip button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:14px}
+.daystrip .dn{font-size:12px;font-weight:600;color:var(--muted)}
+.daystrip .dd{font-size:17px;font-weight:650}
+.daystrip button[aria-pressed="true"]{background:var(--accent)}
+.daystrip button[aria-pressed="true"] .dn,.daystrip button[aria-pressed="true"] .dd{color:var(--accent-ink)}
+.blk{all:unset;cursor:pointer;display:flex;gap:12px;align-items:center;background:var(--surface);border-radius:18px;padding:12px 12px 12px 16px;box-shadow:inset 4px 0 0 var(--c),var(--card-shadow);position:relative}
+.blk .bt{flex:1;min-width:0}
+.blk .time{font-size:12.5px;font-weight:600;color:var(--muted);width:44px;text-align:right;flex:none;line-height:16px}
+.blk.past .bt .hl{color:var(--muted)}
+.badge{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;color:#fff}
+.badge .icon{width:16px;height:16px;stroke-width:2.6}
+.badge.present{background:var(--ok)}
+.badge.late{background:var(--late)}
+.badge.absent{background:var(--miss)}
+.badge.excused{background:var(--exc)}
+.badge.unmarked{background:transparent;box-shadow:inset 0 0 0 1.5px var(--faint);color:var(--faint)}
+.badge.cancel{background:var(--surface2);color:var(--faint)}
+.dayrow{display:flex;gap:10px;align-items:center}
+
+/* sheet */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .3s;z-index:50}
+.scrim.show{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:8px;right:8px;bottom:8px;z-index:55;background:var(--sheet);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-radius:34px;transform:translateY(110%);transition:transform .45s cubic-bezier(.32,.72,0,1);padding:10px 16px 26px;display:flex;flex-direction:column;gap:8px}
+.sheet.show{transform:none}
+.sheet .grab{display:flex;justify-content:center;padding-bottom:4px}
+.sheet .grab i{width:38px;height:5px;border-radius:3px;background:var(--faint);opacity:.6}
+.opt{all:unset;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;font-size:16px;font-weight:500}
+.opt:active{background:var(--surface2)}
+.opt[aria-checked="true"]{background:var(--accent-soft)}
+.opt .badge{width:26px;height:26px}
+.opt .chk{margin-left:auto;color:var(--accent);visibility:hidden}
+.opt[aria-checked="true"] .chk{visibility:visible}
+
+/* settings */
+.stepper{display:inline-flex;align-items:center;gap:4px;background:var(--surface2);border-radius:999px;padding:3px}
+.stepper button{all:unset;cursor:pointer;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--fg)}
+.stepper button:active{background:var(--surface)}
+.stepper b{min-width:48px;text-align:center;font-size:16px;font-weight:650}
+.toggle{all:unset;cursor:pointer;width:51px;height:31px;border-radius:999px;background:#e3e5ea;position:relative;flex:none;transition:background .2s}
+.dark .toggle{background:#39393d}
+.toggle::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .3s cubic-bezier(.32,.72,0,1)}
+.toggle[aria-checked="true"]{background:#34c759}
+.toggle[aria-checked="true"]::after{transform:translateX(20px)}
+.sub{padding:0 16px 4px;font-size:13px;color:var(--muted);line-height:18px}
+
+/* toast */
+.toast{position:absolute;top:52px;left:50%;z-index:70;transform:translate(-50%,calc(-100% - 70px));max-width:calc(100% - 24px);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-radius:24px;background:var(--toast);color:var(--toast-fg);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);font-size:14px;font-weight:600;transition:transform .45s cubic-bezier(.32,.72,0,1);white-space:nowrap}
+.toast.show{transform:translate(-50%,0)}
+.toast button{all:unset;cursor:pointer;padding:6px 12px;border-radius:999px;background:rgba(127,127,127,.25);font-size:13px}
+
+/* desktop notice */
+.desk{width:min(640px,100%);border-radius:16px;overflow:hidden;background:#d8dde6;box-shadow:0 30px 60px rgba(0,0,0,.2);aspect-ratio:16/10;position:relative;font-family:Inter,system-ui,sans-serif}
+.dark-desk .desk{background:#1d2129}
+.desk .wall{position:absolute;inset:0;background:linear-gradient(135deg,#c7d3e8,#e9edf3 55%,#d5dbe6)}
+.dark-desk .desk .wall{background:linear-gradient(135deg,#232a3a,#151820 60%,#1b1f29)}
+.desk .notice{position:absolute;right:14px;bottom:14px;width:min(340px,calc(100% - 28px));border-radius:16px;background:var(--dn-bg);color:var(--dn-fg);box-shadow:0 16px 40px rgba(0,0,0,.25),inset 0 0 0 .5px rgba(127,127,127,.25);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);padding:14px;display:flex;flex-direction:column;gap:10px}
+.desk{--dn-bg:rgba(255,255,255,.86);--dn-fg:#111317;--dn-muted:#5f6571;--dn-btn:#eef0f4}
+.dark-desk .desk{--dn-bg:rgba(30,33,40,.86);--dn-fg:#eef0f4;--dn-muted:#9aa1ad;--dn-btn:#2a2e36}
+.notice .nh{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dn-muted);font-weight:600}
+.notice .nh .app{width:18px;height:18px;border-radius:5px;background:#2b63d9;display:grid;place-items:center;color:#fff}
+.notice .nh .app svg{width:12px;height:12px;stroke-width:2.4}
+.notice b{font-size:14.5px}
+.notice .row{display:flex;gap:6px}
+.notice .row button{all:unset;cursor:pointer;flex:1;text-align:center;padding:7px 0;border-radius:9px;background:var(--dn-btn);font-size:13px;font-weight:600}
+.notice .row button.p{background:#2b63d9;color:#fff}
+.notice .row button:focus-visible{outline:2px solid #2b63d9;outline-offset:2px}
+.notice .x{position:absolute;top:10px;right:10px;color:var(--dn-muted)}
+.notice .x svg{width:16px;height:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="page">
+  <div class="head">
+    <h1>Attendance tracker draft</h1>
+    <p>v4 Phase 8a, for Kim to approve before any code. Same Glass look as the app. Everything on the phone is clickable: mark classes, change the rule, and watch "You can miss N more" update. The numbers are worked out the way the app will work them out.</p>
+  </div>
+
+  <div class="bar" role="toolbar" aria-label="Draft controls">
+    <div class="ctl"><span>Screen</span>
+      <div class="seg" id="screens">
+        <button data-s="class" aria-pressed="true">Class page</button>
+        <button data-s="prompt" aria-pressed="false">After class</button>
+        <button data-s="today" aria-pressed="false">Today</button>
+        <button data-s="timetable" aria-pressed="false">Timetable</button>
+        <button data-s="settings" aria-pressed="false">Class settings</button>
+        <button data-s="desktop" aria-pressed="false">Desktop notice</button>
+      </div>
+    </div>
+    <div class="ctl"><span>Phone</span>
+      <div class="seg" id="themes">
+        <button data-t="light" aria-pressed="true">Light</button>
+        <button data-t="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+    <button class="pg-btn" id="reset">Reset example</button>
+  </div>
+
+  <div class="stage">
+    <div class="devicecol" id="devicecol">
+      <div class="phone dirA" id="phone">
+        <div class="statusbar"><span class="num">10:02</span><span class="isl"></span><span class="sys"><i data-lucide="signal" class="icon" style="width:16px;height:16px"></i><i data-lucide="wifi" class="icon" style="width:16px;height:16px"></i><i data-lucide="battery-full" class="icon" style="width:20px;height:20px"></i></span></div>
+        <div id="screen"></div>
+        <div class="scrim" id="scrim"></div>
+        <div class="sheet" id="sheet" role="dialog" aria-label="Mark this class"></div>
+        <div class="toast" id="toast" role="status"></div>
+        <div class="homebar"></div>
+      </div>
+    </div>
+    <div class="notes" id="notes"></div>
+  </div>
+</div>
+
+<script>
+// ---------- example data: one trimester, 14 weeks, Data Structures meets Tue 8-10, Calculus meets Mon 10-12 ----------
+const ICON = { present: 'check', late: 'clock', absent: 'x', excused: 'shield-check', unmarked: 'minus', cancel: 'calendar-x' };
+const WORD = { present: 'There', late: 'Late', absent: 'Missed', excused: 'Excused', unmarked: 'Not marked', cancel: 'Cancelled' };
+// week 1 starts Tue 1 July; a class's date is its weekday in that week
+const dateOf = (c, i) => new Date(2025, 6, 1 + i * 7 + (c.day === 'Mon' ? -1 : 0)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+function fresh() {
+  return {
+    ds: { id: 'ds', name: 'Data Structures', code: 'TCP1101', color: '#2b63d9', day: 'Tue', time: '8:00–10:00', room: 'CQAR1004',
+      rule: 80, lateCounts: true, ask: true,
+      // weeks 1–13 have happened; week 13 (today, 23 Sep) just ended and isn't marked yet
+      marks: ['present','present','present','present','late','absent','present','present','present','cancel','present','present', null, 'future'] },
+    calc: { id: 'calc', name: 'Calculus', code: 'TMA1101', color: '#0f9d8a', day: 'Mon', time: '10:00–12:00', room: 'CNMX1001',
+      rule: 80, lateCounts: true, ask: true,
+      marks: ['present','absent','present','present','excused','present','absent','present','present','present','present','present','present','future'] },
+  };
+}
+let C = fresh();
+let screen = 'class', theme = 'light', sheetFor = null, lastUndo = null;
+
+// ---------- the maths (the app does the same, from local data only) ----------
+function stats(c) {
+  const m = c.marks;
+  const counted = m.filter((s) => s !== 'cancel' && s !== 'excused');          // meetings the rule applies to (future ones too)
+  const allowed = Math.floor(counted.length * (100 - c.rule) / 100);              // misses the rule lets you have this trimester
+  const missed = m.filter((s) => s === 'absent' || (s === 'late' && !c.lateCounts)).length;
+  const there = m.filter((s) => s === 'present' || (s === 'late' && c.lateCounts)).length;
+  const marked = there + missed;
+  const unmarked = m.filter((s) => s === null).length;
+  const left = allowed - missed;
+  return { total: counted.length, allowed, missed, there, marked, unmarked, left,
+    pct: marked ? Math.round(there / marked * 100) : null,
+    late: m.filter((s) => s === 'late').length, excused: m.filter((s) => s === 'excused').length, cancelled: m.filter((s) => s === 'cancel').length };
+}
+function headroom(c) {
+  const s = stats(c);
+  if (s.left > 1) return { text: `You can miss ${s.left} more classes`, cls: '' };
+  if (s.left === 1) return { text: 'You can miss 1 more class', cls: '' };
+  if (s.left === 0) return { text: 'Don’t miss any more classes', cls: 'warn' };
+  return { text: `You’re below ${c.rule}%`, cls: 'bad' };
+}
+const ic = (n, extra = '') => `<i data-lucide="${n}" class="icon" ${extra}></i>`;
+const dot = (s) => `<span class="dot ${s === null ? 'unmarked' : s}" title="${s === 'future' ? 'Coming up' : WORD[s === null ? 'unmarked' : s]}"></span>`;
+const chip = (s) => { const k = s === null ? 'unmarked' : s; return `<span class="chip ${k}">${ic(ICON[k])}${WORD[k]}</span>`; };
+const badge = (s) => { const k = s === null ? 'unmarked' : s; return `<span class="badge ${k}">${ic(ICON[k])}</span>`; };
+
+// ---------- screens ----------
+function classPage() {
+  const c = C.ds, s = stats(c), h = headroom(c);
+  const past = c.marks.map((m, i) => ({ m, i })).filter((x) => x.m !== 'future').reverse();
+  const shown = past.slice(0, 4);
+  return `<div class="scroller"><div class="content">
+    <div class="ptop"><button class="iconbtn" aria-label="Back">${ic('chevron-left')}</button><span class="t">Class</span></div>
+    <div class="classhead"><div class="cicon" style="background:${c.color}">DS</div>
+      <div><p class="ti">${c.name}</p><p class="fn">${c.code} · ${c.day} ${c.time} · ${c.room}</p></div></div>
+    <div class="sect"><div class="row-h"><span class="cap">Attendance</span><button class="linkbtn" data-go="settings">Rule ${c.rule}%</button></div>
+      <div class="card att">
+        <div><div class="headroom ${h.cls}">${h.text}</div>
+          <p class="fn num">${s.pct === null ? 'Nothing marked yet' : `${s.there} of ${s.marked} classes · ${s.pct}%`} · rule ${c.rule}% of ${s.total}</p></div>
+        <div class="dots" aria-label="Every class this trimester">${c.marks.map(dot).join('')}</div>
+        <div class="legend"><span>${dot('present')}There</span><span>${dot('late')}Late</span><span>${dot('absent')}Missed</span><span>${dot('excused')}Excused</span><span>${dot(null)}Not marked</span><span>${dot('cancel')}Cancelled</span></div>
+        ${s.unmarked ? `<button class="btn" data-mark="ds:${c.marks.indexOf(null)}" style="align-self:flex-start">${ic('circle-help')}Mark today’s class</button>` : ''}
+      </div></div>
+    <div class="sect"><div class="row-h"><span class="cap">Recent</span><button class="linkbtn" data-all>See all ${past.length}</button></div>
+      <div class="group" id="recent">${shown.map(({ m, i }) => `<div class="mrow"><div class="when"><div class="bd">Week ${i + 1} · ${c.day}</div><div class="fn">${dateOf(c, i)}</div></div><button data-mark="ds:${i}" aria-label="Change week ${i + 1}">${chip(m)}</button></div>`).join('')}</div></div>
+  </div></div>`;
+}
+function allRows() {
+  const c = C.ds;
+  return c.marks.map((m, i) => ({ m, i })).filter((x) => x.m !== 'future').reverse()
+    .map(({ m, i }) => `<div class="mrow"><div class="when"><div class="bd">Week ${i + 1} · ${c.day}</div><div class="fn">${dateOf(c, i)}</div></div><button data-mark="ds:${i}" aria-label="Change week ${i + 1}">${chip(m)}</button></div>`).join('');
+}
+function promptPage() {
+  const c = C.ds, i = c.marks.indexOf(null);
+  const answered = i < 0;
+  return `<div class="lock">
+    <div class="clock"><b>10:02</b><span>Tuesday 23 September</span></div>
+    <div class="notif ${answered ? 'gone' : ''}" id="notif">
+      <div class="nh"><span class="app">${ic('sun')}</span>WakeUp · now</div>
+      <div class="nb"><b>Data Structures just ended</b><span>Were you there?</span></div>
+      <div class="acts"><button data-ans="present">Yes</button><button data-ans="late">Late</button><button data-ans="absent">Missed</button></div>
+    </div>
+    <div class="done ${answered ? 'show' : ''}">
+      <div style="font-size:17px;font-weight:600">${answered ? `Marked: ${WORD[c.marks[12]]}` : ''}</div>
+      <div style="font-size:14px;opacity:.8">${answered ? headroom(c).text + ' in Data Structures' : ''}</div>
+      <button class="pill" data-again>Show the notification again</button>
+    </div>
+    <p class="hint" ${answered ? 'hidden' : ''}>One notification per class, when it ends. If you ignore it, the class stays “Not marked” and never counts against you.</p>
+  </div>`;
+}
+function todayPage() {
+  const ds = C.ds, i = ds.marks.indexOf(null);
+  const warn = ['calc', 'ds'].map((k) => C[k]).map((c) => ({ c, s: stats(c) })).filter(({ s }) => s.left <= 0);
+  return `<div class="scroller"><div class="content">
+    <div class="top"><div><div class="date">Tuesday, 23 September</div><p class="lt">Today</p></div><span class="avatar">KZ</span></div>
+    ${warn.map(({ c, s }) => s.left < 0
+      ? `<div class="alert bad">${ic('circle-alert')}<div><b>You’re below ${c.rule}% in ${c.name}</b><span>${s.missed} missed of ${s.total}. Talk to your lecturer about the rule.</span></div></div>`
+      : `<div class="alert warn">${ic('triangle-alert')}<div><b>Careful: you can miss 0 more ${c.name} classes</b><span>${s.missed} missed of ${s.total}, rule ${c.rule}%. Next one is ${c.day} ${c.time.split('–')[0]}.</span></div></div>`).join('')}
+    ${i >= 0 ? `<div class="card ended"><span class="stripe" style="background:${ds.color}"></span>
+      <div class="row-h"><div><p class="hl">Data Structures just ended</p><p class="fn">Were you there?</p></div><span class="fn">10:00</span></div>
+      <div class="acts3"><button class="btn ok grow1" data-today="present">${ic('check')}Yes</button><button class="btn late grow1" data-today="late">${ic('clock')}Late</button><button class="btn miss grow1" data-today="absent">${ic('x')}Missed</button></div>
+    </div>` : ''}
+    <div class="sect"><span class="cap" style="padding:0 4px">Up next</span>
+      <div class="card now"><span class="stripe" style="background:#8e5bd6"></span><div style="flex:1"><p class="hl">Mini IT Project</p><p class="fn">12:00–14:00 · CQAR2001</p></div><span class="chip">in 2 h</span></div></div>
+    <p class="fn" style="padding:0 4px">The “Were you there?” card stays on Today until you answer or the day ends. Mark Calculus as missed on the Timetable to see the warning change.</p>
+  </div></div>
+  <div class="tabbar"><span class="on">${ic('house')}Today</span><span>${ic('calendar')}Timetable</span><span>${ic('list-checks')}Tasks</span><span>${ic('layout-grid')}Apps</span></div>`;
+}
+let ttDay = 'Mon';
+function timetablePage() {
+  // week 13: Monday's Calculus and this morning's Data Structures have happened, so both can be marked
+  const blocks = ttDay === 'Tue'
+    ? [{ c: C.ds, w: 12, past: true }, { name: 'Mini IT Project', color: '#8e5bd6', time: '12:00–14:00', room: 'CQAR2001' }]
+    : ttDay === 'Mon' ? [{ c: C.calc, w: 12, past: true }] : [];
+  const row = (b) => b.c
+    ? `<button class="blk past" style="--c:${b.c.color}" data-mark="${b.c.id}:${b.w}"><span class="time num">${b.c.time.replace('–', '<br>')}</span><div class="bt"><p class="hl">${b.c.name}</p><p class="fn">${b.c.room} · tap to change</p></div>${badge(b.c.marks[b.w])}</button>`
+    : `<div class="blk" style="--c:${b.color};cursor:default"><span class="time num">${b.time.replace('–', '<br>')}</span><div class="bt"><p class="hl">${b.name}</p><p class="fn">${b.room}</p></div></div>`;
+  return `<div class="scroller"><div class="content">
+    <div class="top"><div><div class="date">Week 13 · this week</div><p class="lt">Timetable</p></div></div>
+    <div class="daystrip">${[['Mon',22],['Tue',23],['Wed',24],['Thu',25],['Fri',26],['Sat',27],['Sun',28]].map(([d, n]) => `<button data-day="${d}" aria-pressed="${d === ttDay}"><span class="dn">${d}</span><span class="dd num">${n}</span></button>`).join('')}</div>
+    <div style="display:flex;flex-direction:column;gap:10px">${blocks.length ? blocks.map(row).join('') : '<p class="fn" style="text-align:center;padding:30px 0">Nothing to mark here yet. Try Mon or Tue.</p>'}</div>
+    <p class="fn" style="padding:0 4px">Past classes get a small badge: tick, clock, cross, shield, or an empty ring when not marked. Future classes have none.</p>
+  </div></div>
+  <div class="tabbar"><span>${ic('house')}Today</span><span class="on">${ic('calendar')}Timetable</span><span>${ic('list-checks')}Tasks</span><span>${ic('layout-grid')}Apps</span></div>`;
+}
+function settingsPage() {
+  const c = C.ds, s = stats(c);
+  return `<div class="scroller"><div class="content">
+    <div class="ptop"><button class="iconbtn" aria-label="Back" data-go="class">${ic('chevron-left')}</button><span class="t">Attendance</span></div>
+    <div class="classhead"><div class="cicon" style="background:${c.color}">DS</div><div><p class="ti">${c.name}</p><p class="fn">${c.code}</p></div></div>
+    <div class="sect"><div class="group">
+      <div class="grow"><div class="grow-t"><div class="bd">Attendance rule</div><div class="fn">You need at least this much</div></div>
+        <div class="stepper"><button data-rule="-5" aria-label="Lower">${ic('minus')}</button><b class="num">${c.rule}%</b><button data-rule="5" aria-label="Higher">${ic('plus')}</button></div></div>
+      <div class="grow"><div class="grow-t"><div class="bd">Classes this trimester</div><div class="fn">From the trimester dates and your weekly class</div></div><b class="num">${c.marks.length}</b></div>
+    </div><p class="sub">Each university and course sets its own rule; 80% is common. With ${c.rule}% of ${s.total} classes you can miss ${s.allowed} in total. Cancelled and excused classes don’t count.</p></div>
+    <div class="sect"><div class="group">
+      <div class="grow"><div class="grow-t"><div class="bd">Late counts as there</div><div class="fn">Turn off if your lecturer counts late as missed</div></div><button class="toggle" role="switch" aria-checked="${c.lateCounts}" data-tog="lateCounts" aria-label="Late counts as there"></button></div>
+      <div class="grow"><div class="grow-t"><div class="bd">Ask when the class ends</div><div class="fn">One notification: Yes, Late or Missed</div></div><button class="toggle" role="switch" aria-checked="${c.ask}" data-tog="ask" aria-label="Ask when the class ends"></button></div>
+    </div></div>
+    <div class="card att"><div class="headroom ${headroom(c).cls}">${headroom(c).text}</div><p class="fn">Changes here update this line straight away.</p></div>
+  </div></div>`;
+}
+function desktopPage() {
+  const c = C.ds, i = c.marks.indexOf(null);
+  return `<div class="desk"><div class="wall"></div>
+    <div class="notice" role="alertdialog" aria-label="WakeUp notice">
+      <span class="x">${ic('x')}</span>
+      <div class="nh"><span class="app">${ic('sun')}</span>WakeUp</div>
+      ${i >= 0 ? `<div><b>Data Structures just ended</b><div style="font-size:13.5px;color:var(--dn-muted)">Were you there?</div></div>
+      <div class="row"><button class="p" data-desk="present">Yes</button><button data-desk="late">Late</button><button data-desk="absent">Missed</button></div>`
+      : `<div><b>Marked: ${WORD[c.marks[12]]}</b><div style="font-size:13.5px;color:var(--dn-muted)">${headroom(c).text} in Data Structures.</div></div>
+      <div class="row"><button data-again>Show it again</button></div>`}
+    </div></div>`;
+}
+
+// ---------- notes per screen ----------
+const NOTES = {
+  class: `<h2>Class page: the headroom line comes first</h2>
+    <p>“You can miss N more” is the main number. The percentage sits under it, because 92% doesn’t tell you what you can still afford.</p>
+    <h3>What’s on it</h3><ul>
+    <li>One dot per class this trimester: filled when it happened, outlined when it’s coming up, a dash when cancelled.</li>
+    <li>“Not marked” is grey and never counts against you.</li>
+    <li>Recent shows the last 4; tap any of them to change it. “See all” lists the whole trimester.</li>
+    <li>The line turns amber at 0 left and red when you’re below the rule.</li></ul>
+    <h3>How it’s worked out</h3>
+    <div class="math">counted = classes this trimester − cancelled − excused
+allowed = floor(counted × (100 − rule) / 100)
+missed  = Missed (+ Late, if late doesn’t count)
+left    = allowed − missed</div>
+    <div class="try"><ul><li>Tap a Recent chip and set it to Missed: the line drops to “Don’t miss any more classes”.</li><li>Tap “Rule 80%” to change the rule.</li></ul></div>`,
+  prompt: `<h2>After class: one notification, three buttons</h2>
+    <p>When a class ends, WakeUp sends one notification with Yes / Late / Missed. It uses the notification buttons from v3, so you never open the app.</p>
+    <ul><li>No reminder if you ignore it. The class stays “Not marked”.</li>
+    <li>Cancelled classes get no notification. Replacement classes get their own.</li>
+    <li>Turn it off per class in Class settings, or for everything in Settings → Notifications.</li></ul>
+    <div class="try"><ul><li>Press Yes, Late or Missed, then look at the Class page.</li></ul></div>`,
+  today: `<h2>Today: an answer card and a warning</h2>
+    <ul><li>The same question sits on Today until you answer it or the day ends, for when you swiped the notification away.</li>
+    <li>A class at 0 left gets an amber “Careful” card. Below the rule it turns red and says so plainly.</li>
+    <li>The cards go away by themselves when the numbers improve; there’s no dismiss button to forget about.</li></ul>
+    <div class="try"><ul><li>Calculus is at 0 left in this example. Mark another Calculus class as Missed on the Timetable and come back.</li></ul></div>`,
+  timetable: `<h2>Timetable: a badge on each past class</h2>
+    <ul><li>Past classes show a small badge. Tap the class to change it from a short list.</li>
+    <li>Future classes have no badge, so the week view stays as clean as today.</li>
+    <li>On desktop the badge sits in the corner of the class block, and right-click → Attendance changes it.</li></ul>
+    <div class="try"><ul><li>Monday’s Calculus is open: set it to Missed, then look at Today.</li></ul></div>`,
+  settings: `<h2>Class settings: the rule is yours to set</h2>
+    <ul><li>The rule defaults to 80% and goes up or down in 5% steps.</li>
+    <li>The class count comes from the trimester dates and your weekly classes, so there’s nothing to type.</li>
+    <li>“Late counts as there” is on by default. Turn it off for lecturers who count late as missed.</li></ul>
+    <h3>Questions for Kim</h3><ol class="q">
+    <li>Late counts as there by default: right for MMU?</li>
+    <li>Excused (medical leave) is taken out of the total, so it doesn’t count either way. OK?</li>
+    <li>Ask after every class by default, or only once you turn it on for a class?</li>
+    <li>Notification exactly when the class ends, or 5 minutes later?</li></ol>`,
+  desktop: `<h2>Desktop: the same question in WakeUp’s notice</h2>
+    <ul><li>Uses the desktop notice from v3 (bottom right), with the same three buttons.</li>
+    <li>It closes by itself after a minute and leaves the class “Not marked”.</li>
+    <li>Whatever you answer on one device shows on the other after sync. The phone notification for that class goes away.</li></ul>
+    <h3>Sync</h3><p>Each answer is one small “attendance” change on that class meeting, in the planner row you already sync. The database doesn’t change, and older versions of WakeUp ignore it.</p>`,
+};
+
+// ---------- render + events ----------
+const phone = document.getElementById('phone'), scr = document.getElementById('screen'), col = document.getElementById('devicecol');
+function render() {
+  document.querySelectorAll('#screens button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === screen));
+  document.querySelectorAll('#themes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === theme));
+  phone.classList.toggle('dark', theme === 'dark');
+  col.classList.toggle('dark-desk', theme === 'dark');
+  if (screen === 'desktop') {
+    phone.hidden = true;
+    let d = document.getElementById('deskwrap');
+    if (!d) { d = document.createElement('div'); d.id = 'deskwrap'; d.style.width = '100%'; d.style.display = 'flex'; d.style.justifyContent = 'center'; col.appendChild(d); }
+    d.hidden = false; d.innerHTML = desktopPage();
+  } else {
+    phone.hidden = false;
+    const d = document.getElementById('deskwrap'); if (d) d.hidden = true;
+    scr.innerHTML = { class: classPage, prompt: promptPage, today: todayPage, timetable: timetablePage, settings: settingsPage }[screen]();
+  }
+  document.getElementById('notes').innerHTML = NOTES[screen];
+  if (window.lucide) lucide.createIcons();
+}
+function toast(text, undo) {
+  const t = document.getElementById('toast');
+  t.innerHTML = `<span>${text}</span>${undo ? '<button data-undo>Undo</button>' : ''}`;
+  t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200);
+}
+function setMark(id, i, v) {
+  const prev = C[id].marks[i];
+  C[id].marks[i] = v; lastUndo = { id, i, prev };
+  render();
+  if (screen !== 'desktop') toast(`${C[id].name}: ${WORD[v === null ? 'unmarked' : v]}`, true);
+}
+function openSheet(id, i) {
+  sheetFor = { id, i };
+  const c = C[id], cur = c.marks[i];
+  const opts = ['present', 'late', 'absent', 'excused', 'cancel', null];
+  document.getElementById('sheet').innerHTML = `<div class="grab"><i></i></div>
+    <p class="hl" style="padding:0 14px">${c.name} · Week ${i + 1}</p><p class="fn" style="padding:0 14px 6px">${c.day} ${dateOf(c, i)}</p>
+    ${opts.map((o) => `<button class="opt" role="radio" aria-checked="${o === cur}" data-set="${o}">${badge(o)}${WORD[o === null ? 'unmarked' : o]}<span class="chk">${ic('check')}</span></button>`).join('')}`;
+  document.getElementById('sheet').classList.add('show'); document.getElementById('scrim').classList.add('show');
+  lucide.createIcons();
+}
+function closeSheet() { document.getElementById('sheet').classList.remove('show'); document.getElementById('scrim').classList.remove('show'); sheetFor = null; }
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button,[data-mark]');
+  if (e.target.id === 'scrim') return closeSheet();
+  if (!t) return;
+  if (t.dataset.s) { screen = t.dataset.s; closeSheet(); return render(); }
+  if (t.dataset.t) { theme = t.dataset.t; return render(); }
+  if (t.id === 'reset') { C = fresh(); ttDay = 'Mon'; closeSheet(); return render(); }
+  if (t.dataset.go) { screen = t.dataset.go; return render(); }
+  if (t.dataset.mark) { const [id, i] = t.dataset.mark.split(':'); return openSheet(id, +i); }
+  if ('set' in t.dataset && sheetFor) { const v = t.dataset.set === 'null' ? null : t.dataset.set; const { id, i } = sheetFor; closeSheet(); return setMark(id, i, v); }
+  if (t.dataset.ans) { const i = C.ds.marks.indexOf(null); if (i >= 0) { C.ds.marks[i] = t.dataset.ans; lastUndo = { id: 'ds', i, prev: null }; } return render(); }
+  if (t.dataset.today) { const i = C.ds.marks.indexOf(null); if (i >= 0) setMark('ds', i, t.dataset.today); return; }
+  if (t.dataset.desk) { const i = C.ds.marks.indexOf(null); if (i >= 0) { C.ds.marks[i] = t.dataset.desk; } return render(); }
+  if ('again' in t.dataset) { C.ds.marks[12] = null; return render(); }
+  if ('undo' in t.dataset && lastUndo) { C[lastUndo.id].marks[lastUndo.i] = lastUndo.prev; lastUndo = null; document.getElementById('toast').classList.remove('show'); return render(); }
+  if ('all' in t.dataset) { const r = document.getElementById('recent'); r.innerHTML = allRows(); t.hidden = true; return lucide.createIcons(); }
+  if (t.dataset.rule) { C.ds.rule = Math.min(100, Math.max(50, C.ds.rule + +t.dataset.rule)); return render(); }
+  if (t.dataset.tog) { C.ds[t.dataset.tog] = !C.ds[t.dataset.tog]; return render(); }
+  if (t.dataset.day) { ttDay = t.dataset.day; return render(); }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+render();
+</script>
