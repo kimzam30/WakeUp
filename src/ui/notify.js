@@ -80,7 +80,7 @@ function fillNotice(el, n) {
 // ---------- sources ----------
 // main: signing in, clipboard, import/export, anything else it wants you to know
 // notices from main can't carry functions: their actions say what to do instead
-const mainAction = (a) => (a.run ? a : { ...a, run: () => { if (a.settings) hub.setSettings(a.settings).then(applyPayload); if (a.close) closePane(a.close); if (a.open) hub.openLink(a.open); } });
+const mainAction = (a) => (a.run ? a : { ...a, run: () => { if (a.settings) hub.setSettings(a.settings).then(applyPayload); if (a.close) closePane(a.close); if (a.open) hub.openLink(a.open); if (a.mark) markMeeting(a.mark, a.mark.status); } });
 hub.onNotice?.((n) => { if (n.dismiss) dismissNotice(n.dismiss); else showNotice(n.actions ? { ...n, actions: n.actions.map(mainAction) } : n); });
 
 // downloads: progress while they run, then the result with what you can do next

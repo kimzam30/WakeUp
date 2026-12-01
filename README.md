@@ -51,6 +51,7 @@ WakeUp is a lightweight desktop and Android app that keeps the web apps you use 
 | **Downloads** | Files go straight to your Downloads folder and show progress in a panel. Duplicate names get `(1)`, `(2)`. Files that could run code are never opened automatically. |
 | **Smart links** | `mailto:` links start an email in Outlook and Teams meeting links open in Teams. Other links go to your browser or a WakeUp window, whichever you choose. Right-click any link to copy it, save it, or pick where it opens. |
 | **Ebwise stays signed in** | Ebwise forgets its own sign-in when the app closes; WakeUp signs you back in with your Microsoft 365 account automatically, and reopens any Ebwise PDF you had open. |
+| **Attendance** | After each class, one notice asks Yes, Late or Missed. Each class page says how many more you can miss under its rule (80% unless you change it). Worked out on your device. |
 | **Search everything** | `Ctrl+K` or `/` on the desktop, the search button on the phone: classes, tasks, exams, notes, days ("tomorrow", "week 7"), apps and actions. All on your device. |
 | **Always know what's happening** | Downloads, signing in, saving, screenshots and errors show as notices at the bottom of the sidebar, with progress and a next step (Retry, View, Show in folder). Each app's title bar says when it's loading, signing in, asleep, offline or stuck. |
 | **A sidebar that fits** | Collapse it to icons with the button at its top, drag its edge to any width (double-click to reset), and it folds by itself on small windows. Splits keep every app usable as the window shrinks. |
@@ -241,6 +242,8 @@ src/
     tasks.js         Tasks view
     switcher.js      Ctrl+K search and the shortcut sheet
     search-core.js   the search both apps use (classes, tasks, notes, dates)
+    attendance-core.js  attendance marks and "you can miss N more", both apps
+    attendance.js    attendance on the desktop (class page, Today, notices)
     settings.js      Settings page and Downloads panel
     find.js          find-in-page bar
     pop.html/.js     pop-out windows
