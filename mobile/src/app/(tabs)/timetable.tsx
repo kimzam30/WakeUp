@@ -2,9 +2,9 @@
 // grid sideways to change the week when the days fit on screen.
 // Tap a class for its details and one-off changes (cancel this date, online today): a sheet on phones, a panel
 // beside the week on a landscape tablet. Edit or add classes in a modal. The Flip cover screen shows the list only.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card, Chip, Divider, Empty, Field, Head, IconButton, Line, Page, Pick, Row, Segmented, Sheet, Txt, useLayout } from '../../ui/kit';
 import { ClassIcon } from '../../ui/ClassBits';
 import { SwipePager } from '../../ui/motion';
@@ -60,6 +60,19 @@ export default function Timetable() {
   // the picked class meeting, read again from the timetable so edits (kind, notes) show at once
   const sel = useMemo(() => (picked ? Planner.occurrencesOn(picked.date, planner).find((x) => x.key === picked.key) ?? picked : null), [picked, planner]);
   const [semOpen, setSemOpen] = useState(false);
+  // search opens the Timetable with ?date= (that day's week) and maybe ?edit= (an exam or event's sheet)
+  const { date: goDate, edit: goEdit } = useLocalSearchParams<{ date?: string; edit?: string }>();
+  const goKey = goDate || goEdit ? `${goDate ?? ''}|${goEdit ?? ''}` : '';
+  const [seenGo, setSeenGo] = useState('');
+  if (goKey !== seenGo) { // React's "adjust state when a prop changes"
+    setSeenGo(goKey);
+    if (goDate && /^\d{4}-\d{2}-\d{2}$/.test(goDate)) {
+      setFirst(Planner.startOfWeek(goDate, weekStart)); setMonth(monthOf(goDate));
+      if (view === 'list' && !cover && (goDate < today || goDate > Planner.addDays(today, 13))) setPick('week'); // the list only shows the next two weeks
+    }
+    if (goEdit && planner.tasks.some((t) => t.id === goEdit)) setAdd({ editId: goEdit });
+  }
+  useEffect(() => { if (goKey) router.setParams({ date: undefined, edit: undefined }); }, [goKey]); // asked once: the next search can ask again
   const panel = twoCol && view === 'week'; // details beside the grid instead of a sheet
 
   const days = useMemo(() => Array.from({ length: view === 'week' ? 7 : 14 }, (_, i) => Planner.addDays(view === 'week' ? first : today, i)), [view, first, today]);

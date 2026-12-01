@@ -1,0 +1,58 @@
+# Search (v4 Phase 8c): from Today's search button, find a class, a task, a day and a settings section, and open each
+appId: my.kimzam.wakeup
+name: search
+---
+- runFlow: sub/fresh.yaml
+# a task to find
+- runFlow: { file: sub/tab.yaml, env: { TAB: Tasks } }
+- tapOn: "New task"
+- inputText: "Lab report draft"
+- tapOn: "Add"
+- assertVisible: "Lab report draft"
+- hideKeyboard
+# the Tasks screen has its own "Today" chips, so press the tab bar's Today by position
+- tapOn: { point: "16%,93%" }
+# empty search: suggestions to try
+- tapOn: "Search"
+- assertVisible: "Search your classes, tasks, exams and notes.*"
+- takeScreenshot: shots/search-01-empty
+# a class code → the class, then its page
+- inputText: "csp1123"
+- assertVisible: "Classes"
+- takeScreenshot: shots/search-02-class
+- tapOn: "Mini IT Project"
+- assertVisible: "Mini IT Project"
+- back
+# a word from the task → the task's sheet; the search is kept as recent
+- tapOn: "Search"
+- assertVisible: "Recent"
+- assertVisible: "csp1123"
+- inputText: "lab"
+- assertVisible: "Lab report draft"
+- tapOn: "Lab report draft"
+- assertVisible: "Lab report draft"
+- assertVisible: "Delete"
+- back
+# a day: the Dates group, then the timetable
+- tapOn: { point: "16%,93%" }
+- tapOn: "Search"
+- inputText: "tomorrow"
+- assertVisible: "Dates"
+- assertVisible: "Tomorrow · .*"
+- takeScreenshot: shots/search-03-date
+- tapOn: "Tomorrow · .*"
+- assertVisible: "Timetable"
+# a settings section
+- tapOn: { point: "16%,93%" }
+- tapOn: "Search"
+- inputText: "updates"
+- tapOn: "Settings: Updates"
+- assertVisible: "Updates"
+- back
+# nothing found, then Cancel
+- tapOn: { point: "16%,93%" }
+- tapOn: "Search"
+- inputText: "qqqzzz"
+- assertVisible: "Nothing matches"
+- tapOn: "Cancel"
+- assertVisible: "Customize Today"

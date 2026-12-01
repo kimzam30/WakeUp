@@ -32,9 +32,17 @@ export default function Tasks() {
   const mode = useStore((s) => s.settings.classLabel);
   const today = useToday();
   // the Due today widget's + opens Tasks with ?add=1: quick add takes the keyboard
-  const { add } = useLocalSearchParams<{ add?: string }>();
+  // search opens Tasks with ?open=<task id>: that task's sheet (and the done list, if it's done)
+  const { add, open: openId } = useLocalSearchParams<{ add?: string; open?: string }>();
   const [showDone, setShowDone] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [seenOpen, setSeenOpen] = useState<string | undefined>(undefined);
+  if (openId !== seenOpen) { // React's "adjust state when a prop changes"
+    setSeenOpen(openId);
+    const t = openId ? tasks.find((x) => x.id === openId) : undefined;
+    if (t) { if (t.done) setShowDone(true); setEditId(t.id); }
+  }
+  useEffect(() => { if (openId) router.setParams({ open: undefined }); }, [openId]); // asked once: the next search can open it again
   const edit = editId ? tasks.find((t) => t.id === editId) ?? null : null;
   const byId = useMemo(() => new Map(classes.map((k) => [k.id, k])), [classes]);
 

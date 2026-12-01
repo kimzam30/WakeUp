@@ -87,3 +87,17 @@ export const Legal: {
   PRIVACY: { h: string; p?: string[]; list?: [string, string][] }[];
 } = require('../../../src/ui/legal.js');
 
+
+// Global search (v4 Phase 8c), shared with the desktop app's Ctrl+K: classes, tasks, notes, dates, plus extra items
+export type SearchHit = {
+  kind: 'class' | 'classnote' | 'task' | 'exam' | 'event' | 'note' | 'meeting' | 'day' | 'app' | 'action' | 'setting';
+  id: string; title: string; sub?: string; date?: string | null; classId?: string | null; color?: string; done?: boolean; key?: string; score?: number;
+};
+export type SearchExtra = { kind: SearchHit['kind']; id: string; title: string; sub?: string; keywords?: string; group: string; groupLabel: string; color?: string };
+export type SearchIndex = unknown[] & { readonly __index?: true };
+export const SearchCore: {
+  build: (p: PlannerData) => SearchIndex;
+  search: (index: SearchIndex, q: string, o: { planner?: PlannerData; today?: string; semester?: PlannerData['semester']; weekStart?: number; extra?: SearchExtra[]; limit?: number; first?: string[] }) => {
+    date: { date: string; label: string } | null; groups: { key: string; label: string; items: SearchHit[] }[];
+  };
+} = require('../../../src/ui/search-core.js');

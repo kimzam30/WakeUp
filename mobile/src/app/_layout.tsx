@@ -44,6 +44,7 @@ export default function Root() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="settings" options={wide ? { presentation: 'transparentModal', animation: 'fade' } : { presentation: 'modal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="focus" options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom' }} />
+          <Stack.Screen name="search" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
           <Stack.Screen name="classes/[id]" options={wide ? { presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } : { animation: 'slide_from_right' }} />
           <Stack.Screen name="class" options={wide ? { presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } : { presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack.Protected>
