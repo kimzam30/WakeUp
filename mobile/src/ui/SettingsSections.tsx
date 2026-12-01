@@ -20,6 +20,7 @@ import { Legal, Look } from '../lib/shared';
 import { Avatar } from './Avatar';
 import { MAX_ACCOUNTS, forgetSignIn, listSignIns, saveSignIn, type AccountApps, type AccountDraft, type PublicAccount } from '../lib/signins';
 import { toast } from './Toast';
+import { CalendarCard, DeadlinesCard, FixedForYou, HelpCard, ScanCard } from './Phase8Cards';
 
 const AI: [string, string, string][] = [
   ['ChatGPT', 'https://chatgpt.com/', '#10a37f'], ['Claude', 'https://claude.ai/', '#d97757'], ['Gemini', 'https://gemini.google.com/', '#4285f4'],
@@ -28,8 +29,8 @@ const AI: [string, string, string][] = [
 ];
 const ago = (iso: string | null) => { if (!iso) return 'not yet'; const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(); };
 
-export type SecId = 'sync' | 'notify' | 'timetable' | 'apps' | 'you' | 'privacy' | 'updates' | 'about';
-export const SECTIONS: [SecId, string, string][] = [['sync', 'Account and sync', 'cloud'], ['notify', 'Notifications', 'bell'], ['timetable', 'Timetable', 'cal'], ['apps', 'Apps', 'apps'], ['you', 'Appearance and you', 'palette'], ['privacy', 'Privacy & Legal', 'scale'], ['updates', 'Updates', 'download'], ['about', 'About', 'info']];
+export type SecId = 'sync' | 'notify' | 'timetable' | 'apps' | 'you' | 'privacy' | 'updates' | 'help' | 'about';
+export const SECTIONS: [SecId, string, string][] = [['sync', 'Account and sync', 'cloud'], ['notify', 'Notifications', 'bell'], ['timetable', 'Timetable', 'cal'], ['apps', 'Apps', 'apps'], ['you', 'Appearance and you', 'palette'], ['privacy', 'Privacy & Legal', 'scale'], ['updates', 'Updates', 'download'], ['help', 'Help & feedback', 'chat'], ['about', 'About', 'info']];
 
 export function SectionBody({ id }: { id: SecId }) {
   if (id === 'sync') return <SyncCard />;
@@ -38,7 +39,8 @@ export function SectionBody({ id }: { id: SecId }) {
   if (id === 'apps') return <AppsCard />;
   if (id === 'you') return <YouCard />;
   if (id === 'privacy') return <PrivacyCard />;
-  if (id === 'updates') return <UpdatesCard />;
+  if (id === 'updates') return <><UpdatesCard /><FixedForYou /></>;
+  if (id === 'help') return <HelpCard />;
   return <AboutCard />;
 }
 
@@ -118,6 +120,7 @@ function TimetableCard() {
   const { wide } = useLayout();
   const s = useStore((x) => x.settings);
   return (
+    <>
     <Card>
       <SetRow title="Show classes as" desc={s.classLabel === 'name' ? 'Subject name only, e.g. “Mini IT Project”.' : s.classLabel === 'both' ? 'Code and name, e.g. “CSP1123 · Mini IT Project”.' : 'Subject code only, e.g. “CSP1123”.'} stack={!wide}>
         <Segmented label="Show classes as" value={s.classLabel} onChange={(classLabel) => setSettings({ classLabel })} options={[['code', 'Code'], ['name', 'Name'], ['both', 'Both']]} />
@@ -127,6 +130,13 @@ function TimetableCard() {
         <Segmented label="Weeks start on" value={s.weekStart} onChange={(weekStart) => setSettings({ weekStart })} options={[[1, 'Monday'], [0, 'Sunday']]} />
       </SetRow>
     </Card>
+    <Txt kind="small" muted style={{ marginTop: S(2) }}>IN OTHER CALENDARS</Txt>
+    <CalendarCard />
+    <Txt kind="small" muted style={{ marginTop: S(2) }}>DEADLINES</Txt>
+    <DeadlinesCard />
+    <Txt kind="small" muted style={{ marginTop: S(2) }}>FROM A SCREENSHOT</Txt>
+    <ScanCard />
+    </>
   );
 }
 

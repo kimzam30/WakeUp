@@ -1,0 +1,54 @@
+# v4 Phase 8 (b, d, e) on the phone: the calendar card, pasting a deadline link (a wrong one is refused), the timetable
+# from a screenshot (real ML Kit on test/fixtures/timetable-grid.png, pushed to the gallery by run-phase8.sh), and the
+# feedback form with "See exactly what's sent". Nothing is sent anywhere.
+appId: my.kimzam.wakeup
+name: phase8
+---
+- runFlow: sub/fresh.yaml
+- runFlow: { file: sub/tab.yaml, env: { TAB: Settings } }
+- tapOn: "Timetable"
+# 8b: signed out, so the live link asks you to sign in; the one-time file still works
+- scrollUntilVisible: { element: { text: "Show in Google Calendar" }, direction: DOWN }
+- assertVisible: "Sign in with Google first.*"
+- assertVisible: "Open as a calendar file"
+- takeScreenshot: shots/p8-01-calendar
+# 8d: Ebwise is Moodle: connect, or paste a link
+- scrollUntilVisible: { element: { text: "Connect Ebwise deadlines" }, direction: DOWN }
+- assertVisible: "Connect Ebwise"
+- tapOn: "Paste a link"
+- tapOn: "https://… or webcal://…"
+- inputText: "not a link"
+- tapOn: "Connect"
+- assertVisible: "That isn’t a calendar link.*"
+- takeScreenshot: shots/p8-02-paste
+- tapOn: "Cancel"
+# 8d: from a screenshot
+- scrollUntilVisible: { element: { text: "Read your timetable from a picture" }, direction: DOWN }
+- tapOn: "Pick"
+- assertVisible: "Pick a screenshot of your timetable"
+- tapOn: "Pick a screenshot"
+# Android's photo picker: the newest picture is first
+- extendedWaitUntil: { visible: { id: "com.google.android.providers.media.module:id/icon_thumbnail" }, timeout: 15000 }
+- tapOn: { id: "com.google.android.providers.media.module:id/icon_thumbnail", index: 0 }
+- extendedWaitUntil: { visible: "TCP1101", timeout: 20000 }
+- assertVisible: "CQAR1004"
+- takeScreenshot: shots/p8-03-scan
+- scrollUntilVisible: { element: { text: "Add 3 class meetings" }, direction: DOWN }
+- tapOn: "Add CSP1123"
+- scrollUntilVisible: { element: { text: "Add 2 class meetings" }, direction: DOWN }
+- tapOn: "Add 2 class meetings"
+- assertVisible: "Added 2 class meetings.*"
+# 8e: the feedback form, from Settings → Help & feedback (back from Timetable to the list)
+- back
+- scrollUntilVisible: { element: { text: "Help & feedback" }, direction: DOWN }
+- tapOn: "Help & feedback"
+- assertVisible: "Shake to report a problem"
+- tapOn: "Send feedback"
+- assertVisible: "What happened, and what did you expect?"
+- tapOn: "See exactly what’s sent"
+- assertVisible: ".*\"version\".*"
+- tapOn: "Say what you pressed and what you saw"
+- inputText: "Test from Maestro"
+- assertVisible: "Test from Maestro"
+- takeScreenshot: shots/p8-04-feedback
+- tapOn: "Close"

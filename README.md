@@ -51,6 +51,10 @@ WakeUp is a lightweight desktop and Android app that keeps the web apps you use 
 | **Downloads** | Files go straight to your Downloads folder and show progress in a panel. Duplicate names get `(1)`, `(2)`. Files that could run code are never opened automatically. |
 | **Smart links** | `mailto:` links start an email in Outlook and Teams meeting links open in Teams. Other links go to your browser or a WakeUp window, whichever you choose. Right-click any link to copy it, save it, or pick where it opens. |
 | **Ebwise stays signed in** | Ebwise forgets its own sign-in when the app closes; WakeUp signs you back in with your Microsoft 365 account automatically, and reopens any Ebwise PDF you had open. |
+| **In Google Calendar** | Settings → Timetable → **Show in Google Calendar** gives you a private link that Google Calendar, Apple Calendar or Outlook subscribe to: every class, cancellation, replacement, quiz and exam, kept up to date. **Stop sharing** ends it. Or save a one-time `.ics` file. |
+| **Deadlines from Ebwise** | **Connect Ebwise deadlines** asks your learning site (any Moodle site) for its calendar link and adds assignments and quizzes to Tasks, linked to their class. Checked on start and every 6 hours. Your edits and deletions stay; deadlines taken off the site are marked, not deleted. Other sites: paste a calendar link. |
+| **Timetable from a screenshot** | Pick a picture of your timetable; WakeUp reads it on your device (tesseract.js on the desktop, Google ML Kit on the phone) and shows each class it found to check before adding. |
+| **Help & feedback** | Report a bug, share an idea or ask a question from Settings, the tray, a **Report** button on any error, or by shaking the phone (off by default). App details are optional and shown in full first. Signed in, **Your reports** shows what happened to each. |
 | **Attendance** | After each class, one notice asks Yes, Late or Missed. Each class page says how many more you can miss under its rule (80% unless you change it). Worked out on your device. |
 | **Search everything** | `Ctrl+K` or `/` on the desktop, the search button on the phone: classes, tasks, exams, notes, days ("tomorrow", "week 7"), apps and actions. All on your device. |
 | **Always know what's happening** | Downloads, signing in, saving, screenshots and errors show as notices at the bottom of the sidebar, with progress and a next step (Retry, View, Show in folder). Each app's title bar says when it's loading, signing in, asleep, offline or stuck. |
@@ -177,6 +181,10 @@ Open with `Ctrl+,`, the sliders icon in the sidebar, or **Settings…** in the t
 | Timetable | Reminder before each class: off / 5 / 10 / 15 minutes | 10 minutes |
 | | Weeks start on Monday or Sunday | Monday |
 | | Export / import timetable | |
+| | Show in Google Calendar (a private link), include tasks, download `.ics` | no link |
+| | Connect your learning site's deadlines, or paste a calendar link | not connected |
+| | Read your timetable from a screenshot | |
+| Help & feedback | Send a report, idea or question; your reports and their status | |
 | Performance | Pause hidden apps to save memory: never / 5 / 10 / 30 / 60 minutes | 10 minutes |
 | Performance | Low-memory mode: hidden apps pause after 5 minutes, Outlook and Teams pause too, 3 tabs per app (this computer only) | Off |
 | | Count time hidden in the tray | on |
@@ -250,7 +258,9 @@ src/
     ui.css           the theme (light and dark)
   updater.js         one-click updates from GitHub Releases (checksummed, keeps the old version aside)
   sync.js            cloud sync for the desktop (Google sign-in through Supabase, outbox, live updates)
-  shared/            code used by both apps: planner schema, sync logic, cloud config
+  shared/            code used by both apps: planner schema, sync logic, cloud config, presets,
+                     ics-core (calendar files), lms-core (deadline import), ocr-core (timetable from a picture)
+  extras.js          desktop main: calendar link, deadlines, screenshot reading, feedback (v4 Phase 8)
 mobile/              the Android app (Expo / React Native, Expo Router); see mobile/AGENTS.md
 supabase/            database migrations and setup notes for sync
 test/                unit tests (npm test); test/e2e: the desktop app end to end (npm run e2e)

@@ -121,3 +121,29 @@ export const Attendance: {
   warnings: (p: PlannerData, today?: string, now?: number) => { cls: import('./types').ClassItem; s: AttStats }[];
   isOver: (o: { date: string; end: string }, now: number) => boolean;
 } = require('../../../src/ui/attendance-core.js');
+
+// v4 Phase 8 (b, d): calendar files, learning-site deadlines and the timetable from a screenshot, shared with the desktop
+export type IcsEvent = { uid: string; summary: string; description: string; categories: string; url: string; date: string; time: string | null; allDay: boolean };
+export const IcsCore: {
+  build: (p: PlannerData, o?: { tz?: string; name?: string; tasks?: boolean; today?: string; now?: number }) => string;
+  parse: (text: string) => IcsEvent[];
+} = require('../../../src/shared/ics-core.js');
+export type ImportResult = { planner: PlannerData; added: number; updated: number; gone: number; seen: string[] };
+export const LmsCore: {
+  EXPORT_SCRIPT: string; EVERY: number;
+  exportPage: (lmsUrl: string) => string | null;
+  isMoodle: (preset: unknown) => boolean;
+  cleanFeedUrl: (raw: string) => string | null;
+  feedLabel: (url: string) => string;
+  importFeed: (p: PlannerData, events: IcsEvent[], o: { site: string; today: string; seen: string[]; now?: number }) => ImportResult;
+  lmsNote: (t: import('./types').Task) => string;
+  due: (last: number, now?: number) => boolean;
+  summary: (r: ImportResult, site: string) => string;
+} = require('../../../src/shared/lms-core.js');
+export type OcrRow = { day: number; start: string; end: string; code: string; kind: import('./types').Kind; venue: string; section: string; line: string };
+export type OcrHints = { codePattern?: string; dayNames?: string[]; typeWords?: Record<string, string>; layout?: 'grid' | 'list' };
+export const OcrCore: {
+  parse: (input: { text: string; x: number; y: number; w: number; h: number }[] | string, hints?: OcrHints) => OcrRow[];
+  addToPlanner: (p: PlannerData, rows: OcrRow[], newId: (prefix: string) => string) => { planner: PlannerData; added: number };
+  DAY_NAMES: string[];
+} = require('../../../src/shared/ocr-core.js');

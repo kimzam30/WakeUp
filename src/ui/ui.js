@@ -977,6 +977,7 @@ hub.onCmd(({ name, arg }) => {
   else if (name === 'cycle') cycle(arg);
   else if (name === 'home') showToday(!(showHome() && !settingsOpen) || !visible().length);
   else if (name === 'settings') toggleSettings(true);
+  else if (name === 'feedback') openFeedback();
   else if (name === 'downloads') toggleDownloads();
   else if (name === 'find') findIn(arg);
   else if (name === 'switcher') { if (overlayOpen) closeOverlay(); else openSwitcher(); }

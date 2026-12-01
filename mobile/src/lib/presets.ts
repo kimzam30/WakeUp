@@ -8,8 +8,9 @@ import type { Settings, WebApp } from './types';
 export type SignInRule = { page: string; click: string; docs?: string | null };
 export type Preset = {
   id: string; name: string; short: string; country: string; hosts: string[];
-  lms: { name: string; url: string; color: string; signIn?: SignInRule } | null;
+  lms: { name: string; url: string; color: string; type?: 'moodle'; signIn?: SignInRule } | null;
   apps: { name: string; url: string; color: string }[]; microsoft: boolean; term: string;
+  timetable?: import('./shared').OcrHints; // hints for reading a timetable screenshot (v4, 8d)
 };
 export const P: {
   MMU: Preset; OTHER: string; BUILT_IN: Preset[]; DEFAULT_ID: string;

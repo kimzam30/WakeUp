@@ -183,6 +183,7 @@ function createSync(o) {
     const myGen = ++gen; // stops a flush or first sync that's under way from uploading after the delete
     await stopRealtime(); clearTimeout(flushTimer);
     await (flushing || Promise.resolve()).catch(() => {}); await (firstRun || Promise.resolve()).catch(() => {});
+    await sb.rpc('wakeup_ics_link', { action: 'stop' }); // the calendar link goes too (v4, 8b)
     for (const table of ['wakeup_planner_items', 'wakeup_settings']) {
       const { error: e } = await sb.from(table).delete().eq('user_id', user.id);
       if (e) { if (myGen === gen) catchUp(); throw new Error(friendlyNet(e, 'Couldn’t delete your cloud data')); }
@@ -419,8 +420,35 @@ function createSync(o) {
     if (e) throw new Error(/up to 5/.test(e.message) ? 'You can suggest up to 5 universities a day.' : kindOf(e) === 'offline' ? 'You seem to be offline. Try again when you’re connected.' : 'The suggestion didn’t go through. Try again later.');
   }
 
+  // the calendar link (8b): one secret link per account, made and reset by the server (wakeup_ics_link)
+  async function calendarLink(action, { tz, tasks } = {}) {
+    if (!user) throw new Error('Sign in with Google first (Settings → General → Sync). The link shows what’s in your cloud copy.');
+    const { data, error: e } = await sb.rpc('wakeup_ics_link', { action, tz: tz || null, tasks: typeof tasks === 'boolean' ? tasks : null });
+    if (e) throw new Error(kindOf(e) === 'offline' ? 'You seem to be offline. Try again when you’re connected.' : 'Couldn’t reach the calendar link. Try again later.');
+    return data || null;
+  }
+  // feedback (8e): signed in, straight into wakeup_feedback (and the screenshot into your own folder); the caller
+  // sends signed-out reports to the Edge Function instead
+  async function sendFeedback(row, shot) {
+    if (!user) throw new Error('not signed in');
+    let path = null;
+    if (shot) {
+      path = `${user.id}/${crypto.randomUUID()}.${shot.ext}`;
+      const { error: e } = await sb.storage.from('feedback').upload(path, shot.bytes, { contentType: shot.type });
+      if (e) { log('feedback screenshot upload failed', e.message); path = null; }
+    }
+    const { error: e } = await sb.from('wakeup_feedback').insert({ ...row, shot: path });
+    if (e) throw new Error(/up to 5/.test(e.message) ? 'You can send up to 5 reports a day.' : kindOf(e) === 'offline' ? 'offline' : 'It didn’t go through. Try again later.');
+  }
+  async function myReports() {
+    if (!user) return null;
+    const { data, error: e } = await sb.from('wakeup_feedback').select('id, kind, message, status, fixed_in, reply, created_at').order('created_at', { ascending: false }).limit(20);
+    if (e) throw new Error('Couldn’t load your reports.');
+    return data;
+  }
+
   return {
-    submitPreset,
+    submitPreset, calendarLink, sendFeedback, myReports,
     start, signIn, signOut, deleteCloudData, retryRefused, syncNow: () => { if (expired) return Promise.resolve(); return flush(); }, status, plannerChanged, settingsChanged,
     cancelSignIn: () => { cancelSignIn?.(); return status(); },
     onShow: catchUp,

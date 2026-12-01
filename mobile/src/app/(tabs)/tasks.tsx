@@ -124,6 +124,7 @@ const TaskRow = memo(function TaskRow({ t, first, cls, mode, today, picked, onTo
         <View style={{ flex: 1, gap: 4 }}>
           <Txt muted={t.done} style={{ textDecorationLine: t.done ? 'line-through' : 'none' }}>{t.text}</Txt>
           {cls || (t.due && !t.done) ? <View style={{ flexDirection: 'row', gap: S(3), flexWrap: 'wrap', alignItems: 'center' }}>
+            {t.lms ? <Txt kind="small" style={{ color: t.lms.gone ? c.warn : c.muted, textDecorationLine: t.lms.gone ? 'line-through' : 'none' }}>{t.lms.gone ? `Removed on ${t.lms.site}` : `${t.lms.site}${t.lms.at ? ` · due ${fmtTime(t.lms.at)}` : ''}`}</Txt> : null}
             {t.exam ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon name="exam" size={14} color={c.accentText} /><Txt kind="small" style={{ color: c.accentText, fontWeight: '600' }}>{['Exam', t.at ? fmtTime(t.at) : '', t.venue].filter(Boolean).join(' · ')}</Txt></View> : null}
             {t.due && !t.done ? <Txt kind="small" style={{ color: t.due < today ? c.bad : c.muted, fontWeight: t.due < today ? '600' : '400', fontVariant: ['tabular-nums'] }}>{dueText(t.due, today)}</Txt> : null}
             {cls ? <ClassTag color={cls.color} label={classLabel(cls, mode)} /> : null}

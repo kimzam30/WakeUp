@@ -12,7 +12,9 @@ export type Change = {
   tag?: NoteTag; ref?: string | null; // note: what it is, and which class meeting (a session id, or a replacement or move id)
   status?: AttStatus; // attendance: how you marked that meeting (ref + date say which)
 };
-export type Task = { id: string; text: string; done: boolean; due: string | null; classId: string | null; created: number; doneAt: number | null; exam?: boolean; event?: boolean; at?: string | null; end?: string | null; venue?: string };
+export type Task = { id: string; text: string; done: boolean; due: string | null; classId: string | null; created: number; doneAt: number | null; exam?: boolean; event?: boolean; at?: string | null; end?: string | null; venue?: string; lms?: LmsInfo };
+// imported from the learning site's calendar (v4, 8d): what was imported, so your edits are never overwritten
+export type LmsInfo = { uid: string; site: string; t: string; d: string | null; at: string | null; gone: boolean };
 export type Semester = { name: string; start: string | null; end: string | null; breaks: { start: string; end: string; label: string }[] };
 export type Planner = { semester: Semester; classes: ClassItem[]; changes: Change[]; tasks: Task[] };
 export type Occurrence = {
@@ -26,6 +28,7 @@ export type Settings = {
   notify: Record<string, boolean>; customApps: WebApp[]; apps: string[]; // apps: built-in apps shown on this device
   taskReminder: string; // 'HH:MM' on the due day, '' = off
   haptics?: 'off' | 'subtle' | 'full'; // this device only
+  shakeReport?: boolean; // this device only: shake the phone to report a problem (v4, 8e; off by default)
   teamsCache?: boolean; // this device only: let Teams keep its offline worker (off by default: it breaks on Android)
   accent?: string; // a preset id from look-core.js
   today?: { order: string[]; hidden: string[] }; // Today's sections: order and hidden (synced)

@@ -80,6 +80,8 @@
       // an event (v4): something on a day that isn't a to-do (club fair, briefing, a talk), shown in the timetable.
       // Same rule as exams: the fields exist only on events; older versions show it as a task due that day.
       ...(t.event === true && t.exam !== true ? { event: true, at: hm(t.at), end: hm(t.at) && hm(t.end) > hm(t.at) ? hm(t.end) : null, venue: text(t.venue, 80) } : null),
+      // imported from the learning site's calendar (v4, 8d): what was imported, so your own edits are never overwritten
+      ...(isObj(t.lms) && text(t.lms.uid, 200) ? { lms: { uid: text(t.lms.uid, 200), site: text(t.lms.site, 32) || 'Learning site', t: text(t.lms.t, 300), d: ymd(t.lms.d), at: hm(t.lms.at), gone: t.lms.gone === true } } : null),
     })).filter((t) => t.text);
     return { semester, classes, changes, tasks };
   }

@@ -1,6 +1,7 @@
 // Toasts (docs/DESIGN.md → Toast): a glass pill that drops from the top with an icon, one line and an optional
 // action (Undo, Open). It stays 4 s, or until you swipe it up. Progress (an update download) shows in the same pill.
 // Two at most: a result (Undo) and something in progress, each replacing only its own kind.
+import { router } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +30,8 @@ let swiped: string | null = null; // a live toast you swiped away (toastFree)
 const slotOf = (spec: ToastSpec): Slot => (spec.live || spec.progress != null ? 'live' : 'result');
 
 export function toast(spec: ToastSpec): string {
+  // something went wrong: offer to report it, filled in (v4, 8e)
+  if (spec.tone === 'bad' && !spec.action) spec = { ...spec, action: { label: 'Report', run: () => router.push({ pathname: '/feedback', params: { prefill: spec.text } }) }, ms: spec.ms ?? 6000 };
   const id = spec.id ?? Math.random().toString(36).slice(2);
   const sl = slots[slotOf(spec)];
   const same = sl.current?.id === id;

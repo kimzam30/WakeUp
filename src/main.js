@@ -1443,6 +1443,7 @@ function buildTray() {
       { label: 'Take a screenshot', click: () => { showWindow(); send('cmd', { name: 'shot', arg: 'all' }); } },
       { label: 'Downloads', click: () => { showWindow(); send('cmd', { name: 'downloads' }); } },
       { label: 'Settings…', click: () => { showWindow(); send('cmd', { name: 'settings' }); } },
+      { label: 'Help & feedback…', click: () => { showWindow(); send('cmd', { name: 'feedback' }); } },
       { type: 'separator' },
       { label: 'Quit', click: () => { quitting = true; app.quit(); } },
     ]));
@@ -1643,6 +1644,12 @@ function setPlanner(patch, { fromCloud = false } = {}) {
   return state.planner;
 }
 ipcMain.handle('planner-set', (_e, patch) => setPlanner(patch));
+// v4 Phase 8: calendar link, learning-site deadlines, timetable from a screenshot, feedback (src/extras.js)
+const extras = require('./extras.js').createExtras({
+  ipcMain, app, net, safeStorage, dialog, BrowserWindow, nativeImage, state, saveState, log, cloud: CloudConfig, fromShell: (e) => fromShell(e),
+  getSync: () => sync, getWin: () => win, uni: () => uni(), today: () => Planner.today(), setPlanner: (patch) => setPlanner(patch),
+  notice: (n) => send('notice', n), newId: require('./shared/planner-schema.js').newId, shotDir: () => shotDir(),
+});
 // saved sign-in: WakeUp's own windows can save, list (email only) and forget it; web pages can't reach this
 ipcMain.handle('signins', (e, action, data) => {
   fromShell(e);

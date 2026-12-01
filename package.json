@@ -64,7 +64,9 @@
     },
     "asarUnpack": [
       "src/qr-worker.js",
-      "node_modules/jsqr/**"
+      "node_modules/jsqr/**",
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**"
     ],
     "deb": {
       "artifactName": "WakeUp-${version}-amd64.${ext}",
@@ -90,7 +92,8 @@
   "desktopName": "wakeup.desktop",
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
-    "jsqr": "^1.4.0"
+    "jsqr": "^1.4.0",
+    "tesseract.js": "^6.0.1"
   },
   "homepage": "https://github.com/kimzam30/WakeUp"
 }
