@@ -42,7 +42,7 @@ function setup({ current = '2.5.0', latest = '2.6.0', corrupt = false, sig = 'go
   const net = { fetch: async (url) => (routes[url] ? routes[url]() : new Response('nope', { status: 404 })) };
   const app = { isPackaged: true, getVersion: () => current, getPath: () => path.join(dir, 'tmp'), relaunch: () => {}, quit: () => {} };
   const states = [];
-  const up = createUpdater({ app, net, log: () => {}, getSettings: () => ({ autoUpdate: true }), onState: (s) => states.push(s), lib, exePath: path.join(lib, 'wakeup'), signingKey: PUBLIC });
+  const up = createUpdater({ app, net, log: () => {}, getSettings: () => ({ autoUpdate: true }), onState: (s) => states.push(s), lib, exePath: path.join(lib, 'wakeup'), signingKey: PUBLIC, platform: 'linux' });
   return { dir, lib, up, states };
 }
 

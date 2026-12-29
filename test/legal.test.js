@@ -8,7 +8,8 @@ const Legal = require('../src/ui/legal.js');
 const ROOT = path.join(__dirname, '..');
 
 test('PRIVACY.md matches what the apps show', () => {
-  assert.strictEqual(fs.readFileSync(path.join(ROOT, 'PRIVACY.md'), 'utf8'), Legal.markdown(), 'run: node scripts/legal.js');
+  const norm = (s) => s.replace(/\r\n/g, '\n');
+  assert.strictEqual(norm(fs.readFileSync(path.join(ROOT, 'PRIVACY.md'), 'utf8')), norm(Legal.markdown()), 'run: node scripts/legal.js');
 });
 
 test('the policy names every synced setting it stores', () => {

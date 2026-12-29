@@ -53,5 +53,6 @@ test('parse: reads a learning-site feed (folded lines, UTC and all-day dates)', 
 
 test('the Edge Function has the current shared code', () => {
   const { body, out } = require('../scripts/build-ics-function.js');
-  assert.strictEqual(fs.readFileSync(out, 'utf8'), body(), 'run: node scripts/build-ics-function.js');
+  const norm = (s) => s.replace(/\r\n/g, '\n');
+  assert.strictEqual(norm(fs.readFileSync(out, 'utf8')), norm(body()), 'run: node scripts/build-ics-function.js');
 });
