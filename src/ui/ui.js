@@ -342,13 +342,14 @@ function paneEl(id) {
       <span class="pstat" role="status" hidden></span>
       <span class="tip" hidden>Drag an app from the sidebar here to see two side by side <button class="tip-x" aria-label="Dismiss tip">${btnSvg('close')}</button></span>
       <span class="progress" aria-hidden="true"></span>
-      <div class="acts">${isMeeting(svc) ? b('qr', 'Scan for an attendance QR on screen') : ''}${svc.kind === 'web' ? b('newtab', 'New tab', 'Ctrl+T', 'plus') : ''}${b('shot', 'Screenshot', '', 'camera')}${b('split', 'Split with another app')}${ext}${b('popout', 'Open in its own window', 'Ctrl+Shift+O')}${b('zoom', 'Make this app fill the window', 'Ctrl+M')}${b('close', 'Close', 'Ctrl+W')}</div>
+      <div class="acts">${svc.kind === 'web' ? b('vol', 'App volume (0-200%)') : ''}${isMeeting(svc) && SET?.attendanceEnabled === true ? b('qr', 'Scan for an attendance QR on screen') : ''}${svc.kind === 'web' ? b('newtab', 'New tab', 'Ctrl+T', 'plus') : ''}${b('shot', 'Screenshot', '', 'camera')}${b('split', 'Split with another app')}${ext}${b('popout', 'Open in its own window', 'Ctrl+Shift+O')}${b('zoom', 'Make this app fill the window', 'Ctrl+M')}${b('close', 'Close', 'Ctrl+W')}</div>
     </header>
     <div class="tabstrip" hidden></div>
     <div class="body">${svc.kind === 'local' ? '<div class="local-root"></div>' : `<span class="ghost-glyph">${glyph(svc)}</span><div class="state" role="status" aria-live="polite"></div>`}</div>
     ${['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((e) => `<div class="rh ${e}" data-e="${e}"></div>`).join('')}`;
   $('.name', el).textContent = svc.name;
   fillTabStrip($('.tabstrip', el), id, svc.name);
+  if (svc.kind === 'web') setTimeout(() => updateVolBtn(id), 0);
   el.querySelectorAll('.hbtn').forEach((btn) => {
     btn.addEventListener('pointerdown', (e) => e.stopPropagation());
     btn.addEventListener('click', (e) => {
@@ -361,6 +362,7 @@ function paneEl(id) {
       else if (a === 'shot') openShotMenu(btn, id);
       else if (a === 'newtab') hub.tab(id, 'new');
       else if (a === 'qr') toggleQrScan(id);
+      else if (a === 'vol') openVolumePopover(id, btn);
       else hub.nav(id, a);
     });
   });
@@ -685,6 +687,7 @@ function removeEverywhere(id) {
 }
 function closePane(id = L.focused) {
   if (!id) return;
+  stopQrScan(id);
   const vis = visible(); const i = vis.indexOf(id);
   removeEverywhere(id);
   L.alive = L.alive.filter((x) => x !== id);
@@ -964,6 +967,41 @@ hub.onStatus(({ id, status: st, ...info }) => {
   updateSidebar();
   if (was !== blocked(id)) queueBounds();
 });
+const audible = {};
+function updateVolBtn(id) {
+  const el = paneEls.get(id); if (!el) return;
+  const btn = $('[data-a="vol"]', el); if (!btn) return;
+  const v = SET?.volume?.[id] ?? 100;
+  btn.classList.toggle('audible', !!audible[id]);
+  btn.classList.toggle('boost', v > 100);
+  btn.classList.toggle('muted', v === 0);
+  btn.title = `Volume: ${v === 0 ? 'Muted' : `${v}%`}${v > 100 ? ' (Boost)' : ''}`;
+}
+function openVolumePopover(id, anchor) {
+  const cur = SET?.volume?.[id] ?? 100;
+  const svc = BY[id];
+  const label = (v) => (v === 0 ? 'Muted (0%)' : v > 100 ? `${v}% Boost` : `${v}%`);
+  openPopover(anchor, `<div class="vol-pop">
+    <div class="vol-head"><b>${esc(svc?.name || 'App')} volume</b><span class="vol-val">${label(cur)}</span></div>
+    <input type="range" class="vol-range" min="0" max="200" step="5" value="${cur}" aria-label="App volume">
+    <div class="vol-presets"><button type="button" class="btn small" data-vol="0">Mute</button><button type="button" class="btn small" data-vol="100">100%</button><button type="button" class="btn small" data-vol="150">150%</button><button type="button" class="btn small" data-vol="200">200%</button></div>
+    <p class="vol-hint">Above 100% boosts quiet meetings and videos.</p>
+  </div>`, () => {});
+  const pop = $('#popover');
+  const range = $('.vol-range', pop); const valEl = $('.vol-val', pop);
+  const apply = (v) => {
+    const n = Math.max(0, Math.min(200, Math.round(Number(v) || 0)));
+    range.value = String(n);
+    valEl.textContent = label(n);
+    valEl.classList.toggle('boost', n > 100);
+    SET.volume = { ...(SET.volume || {}), [id]: n };
+    updateVolBtn(id);
+    hub.setVolume?.(id, n);
+  };
+  range?.addEventListener('input', () => apply(range.value));
+  pop.querySelectorAll('[data-vol]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); apply(b.dataset.vol); }));
+}
+hub.onAudible?.(({ id, audible: on }) => { audible[id] = !!on; updateVolBtn(id); });
 hub.onUnread(({ id, n }) => { if (BY[id]) { unread[id] = n; updateSidebar(); if (showHome()) renderToday(); } });
 hub.onFocused((id) => { if (visible().includes(id)) focusPane(id); });
 hub.onCmd(({ name, arg }) => {

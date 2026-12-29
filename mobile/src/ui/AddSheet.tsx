@@ -33,14 +33,25 @@ type Form = { date: string; title: string; at: string; end: string; venue: strin
 export function AddSheet({ open, date, editId, onClose }: { open: boolean; date: string; editId?: string | null; onClose: () => void }) {
   const { c } = useTheme();
   const planner = useStore((s) => s.planner);
+  const mode = useStore((s) => s.settings.classLabel);
   const editing = editId ? planner.tasks.find((t) => t.id === editId) ?? null : null;
   const [what, setWhat] = useState<AddWhat | null>(null);
   const [f, setF] = useState<Form | null>(null);
   const [err, setErr] = useState('');
-  // a fresh form each time the sheet opens (React's "adjust state when a prop changes")
+  // reset form only when opening (not when closing, avoiding mid-close animation flicker)
+  const [wasOpen, setWasOpen] = useState(false);
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   const key = open ? `${editId ?? ''}|${date}` : null;
-  if (key !== openedFor) {
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setOpenedFor(key); setErr('');
+      if (editing) {
+        setWhat(editing.exam ? 'exam' : 'event');
+        setF({ ...blank(date), date: editing.due ?? date, title: editing.text, at: editing.at ?? '', end: editing.end ?? '', venue: editing.venue ?? '', classId: editing.classId ?? '' });
+      } else { setWhat(null); setF(null); }
+    }
+  } else if (open && key !== openedFor) {
     setOpenedFor(key); setErr('');
     if (editing) {
       setWhat(editing.exam ? 'exam' : 'event');
@@ -50,7 +61,7 @@ export function AddSheet({ open, date, editId, onClose }: { open: boolean; date:
   const choose = (w: AddWhat) => {
     haptic('tap');
     if (w === 'class') { onClose(); router.push('/class'); return; }
-    const occ = live(planner, date)[0]?.key ?? '';
+    const occ = live(planner, date)[0]?.key ?? '__standalone__';
     setWhat(w); setErr('');
     setF({ ...blank(date), tag: w === 'quiz' ? 'quiz' : '', occ, classId: w === 'replacement' ? planner.classes[0]?.id ?? '' : '', at: w === 'replacement' ? '09:00' : '', end: w === 'replacement' ? '11:00' : '' });
   };
@@ -60,10 +71,18 @@ export function AddSheet({ open, date, editId, onClose }: { open: boolean; date:
     if (!f || !what) return;
     const fail = (m: string) => { setErr(m); haptic('light'); };
     if (what === 'quiz') {
-      const o = live(planner, f.date).find((x) => x.key === f.occ);
-      if (!o) return fail('Pick the class it’s in.');
-      setPlanner((p) => ({ changes: [...p.changes, { id: Schema.newId('x'), ...NO_CHANGE, type: 'note', classId: o.classId, ref: o.ref, date: o.date, tag: f.tag, note: f.note.trim() } as Change] }));
-      toast({ icon: 'check', text: `${Planner.NOTE_TAGS[f.tag as keyof typeof Planner.NOTE_TAGS]?.[0] ?? 'Note'} added to ${classLabel(o.cls, 'code')}` });
+      const o = f.occ !== '__standalone__' ? live(planner, f.date).find((x) => x.key === f.occ) : null;
+      if (o) {
+        setPlanner((p) => ({ changes: [...p.changes, { id: Schema.newId('x'), ...NO_CHANGE, type: 'note', classId: o.classId, ref: o.ref, date: o.date, tag: f.tag, note: f.note.trim() } as Change] }));
+        toast({ icon: 'check', text: `${Planner.NOTE_TAGS[f.tag as keyof typeof Planner.NOTE_TAGS]?.[0] ?? 'Note'} added to ${classLabel(o.cls, mode)}` });
+      } else {
+        if (f.at && f.end && f.end <= f.at) return fail('The end time has to be after the start.');
+        const tagLabel = Planner.NOTE_TAGS[f.tag as keyof typeof Planner.NOTE_TAGS]?.[0] ?? 'Quiz';
+        const detail = f.note.trim();
+        const text = detail ? `${tagLabel}: ${detail}` : tagLabel;
+        setPlanner((p) => ({ tasks: [{ id: Schema.newId('t'), done: false, created: Date.now(), doneAt: null, text, due: f.date, classId: f.classId || null, event: true, at: f.at || null, end: f.at && f.end ? f.end : null, venue: f.venue.trim() } as Task, ...p.tasks] }));
+        toast({ icon: 'check', text: `${text} added for ${fmtDate(f.date)}` });
+      }
     } else if (what === 'replacement') {
       if (!f.classId) return fail('Pick the class.');
       if (!f.at || !f.end || f.end <= f.at) return fail('The end time has to be after the start.');
@@ -73,7 +92,7 @@ export function AddSheet({ open, date, editId, onClose }: { open: boolean; date:
     } else {
       if (!f.title.trim()) return fail(what === 'exam' ? 'Name the exam, e.g. Calculus final.' : 'Say what it is.');
       if (f.at && f.end && f.end <= f.at) return fail('The end time has to be after the start.');
-      const extra = what === 'exam' ? { exam: true, at: f.at || null, venue: f.venue.trim() } : { event: true, at: f.at || null, end: f.at && f.end ? f.end : null, venue: f.venue.trim() };
+      const extra = what === 'exam' ? { exam: true, at: f.at || null, end: f.at && f.end ? f.end : null, venue: f.venue.trim() } : { event: true, at: f.at || null, end: f.at && f.end ? f.end : null, venue: f.venue.trim() };
       const base = { text: f.title.trim(), due: f.date, classId: f.classId || null, ...extra };
       if (editing) setPlanner((p) => ({ tasks: p.tasks.map((t) => (t.id === editing.id ? { ...strip(t), ...base } : t)) }));
       else setPlanner((p) => ({ tasks: [{ id: Schema.newId('t'), done: false, created: Date.now(), doneAt: null, ...base } as Task, ...p.tasks] }));
@@ -97,7 +116,7 @@ export function AddSheet({ open, date, editId, onClose }: { open: boolean; date:
         <Button kind="primary" label={editing ? 'Save' : 'Add'} onPress={save} style={{ flex: 1 }} />
       </View>
     ) : undefined}>
-      {!what || !f ? <Choices onPick={choose} /> : <AddForm what={what} f={f} set={set} onEvent={() => { setWhat('event'); setErr(''); }} />}
+      {!what || !f ? <Choices onPick={choose} /> : <AddForm what={what} f={f} set={set} />}
       {err ? <Txt kind="small" style={{ color: c.bad }}>{err}</Txt> : null}
     </Sheet>
   );
@@ -127,8 +146,7 @@ function Choices({ onPick }: { onPick: (w: AddWhat) => void }) {
   );
 }
 
-function AddForm({ what, f, set, onEvent }: { what: AddWhat; f: Form; set: (p: Partial<Form>) => void; onEvent: () => void }) {
-  const { c } = useTheme();
+function AddForm({ what, f, set }: { what: AddWhat; f: Form; set: (p: Partial<Form>) => void }) {
   const planner = useStore((s) => s.planner);
   const mode = useStore((s) => s.settings.classLabel);
   const occ = useMemo(() => live(planner, f.date), [planner, f.date]);
@@ -153,29 +171,35 @@ function AddForm({ what, f, set, onEvent }: { what: AddWhat; f: Form; set: (p: P
     </>
   );
   if (what === 'quiz') {
+    const standalone = !occ.length || f.occ === '__standalone__';
     return (
       <View style={{ gap: S(4) }}>
-        <DateField label="Day" value={f.date} onChange={setDay} />
-        {occ.length ? (
-          <View style={{ gap: S(1) }}>
-            <Txt kind="small" muted>In which class</Txt>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S(2) }}>
-              {occ.map((o) => <Pick key={o.key} dot={o.cls.color} label={`${classLabel(o.cls, mode)} · ${fmtTime(o.start)}`} on={f.occ === o.key} onPress={() => set({ occ: o.key })} />)}
-            </View>
-          </View>
-        ) : (
-          <View style={{ gap: S(2), padding: S(3), borderRadius: R.card, backgroundColor: c.sunken }}>
-            <Txt>{`You have no classes on ${fmtDate(f.date)}. Pick another day, or add it as something else on this day.`}</Txt>
-            <Button small kind="secondary" label="Add as something else" onPress={onEvent} />
-          </View>
-        )}
+        <DateField label="Day" value={f.date} onChange={(d) => { if (!d) return; const nextOcc = live(planner, d)[0]?.key ?? '__standalone__'; set({ date: d, occ: nextOcc }); }} />
         <View style={{ gap: S(1) }}>
           <Txt kind="small" muted>What</Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S(2) }}>
             {TAGS.map(([k, [l]]) => <Pick key={k} label={l} on={f.tag === k} onPress={() => set({ tag: k })} />)}
           </View>
         </View>
-        <Field label="Details (optional)" value={f.note} onChangeText={(note) => set({ note })} placeholder={f.tag === 'bring' ? 'e.g. calculator, printed notes' : 'e.g. chapters 1–3'} maxLength={200} />
+        <View style={{ gap: S(1) }}>
+          <Txt kind="small" muted>Attach to</Txt>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S(2) }}>
+            {occ.map((o) => <Pick key={o.key} dot={o.cls.color} label={`${classLabel(o.cls, mode)} · ${fmtTime(o.start)}`} on={f.occ === o.key} onPress={() => set({ occ: o.key })} />)}
+            <Pick icon="cal" label="Any day / custom time" on={standalone} onPress={() => set({ occ: '__standalone__' })} />
+          </View>
+        </View>
+        {standalone ? (
+          <>
+            {planner.classes.length ? classPicks(true) : null}
+            <View style={{ flexDirection: 'row', gap: S(3), alignItems: 'flex-end' }}>
+              <View style={{ flex: 1 }}>{f.at ? <TimeField label="Starts" value={f.at} onChange={(at) => set({ at })} /> : <Button kind="secondary" icon="clock" label="Add a time" onPress={() => set({ at: '14:00', end: '15:00' })} />}</View>
+              {f.at ? <View style={{ flex: 1 }}><TimeField label="Ends" value={f.end || f.at} onChange={(end) => set({ end })} /></View> : null}
+            </View>
+            {f.at ? <Button kind="plain" small label="No set time" onPress={() => set({ at: '', end: '' })} /> : null}
+            {placeField}
+          </>
+        ) : null}
+        <Field label={standalone ? 'Title / details' : 'Details (optional)'} value={f.note} onChangeText={(note) => set({ note })} placeholder={f.tag === 'bring' ? 'e.g. calculator, printed notes' : 'e.g. Midterm Quiz 1 (chapters 1-3)'} maxLength={200} />
       </View>
     );
   }
@@ -199,8 +223,8 @@ function AddForm({ what, f, set, onEvent }: { what: AddWhat; f: Form; set: (p: P
       <Field label={what === 'exam' ? 'Which exam' : 'What'} value={f.title} onChangeText={(title) => set({ title })} placeholder={what === 'exam' ? 'e.g. Calculus final' : 'e.g. Career fair'} maxLength={300} />
       <DateField label="Day" value={f.date} onChange={setDay} />
       <View style={{ flexDirection: 'row', gap: S(3), alignItems: 'flex-end' }}>
-        <View style={{ flex: 1 }}>{f.at ? <TimeField label="Starts" value={f.at} onChange={(at) => set({ at })} /> : <Button kind="secondary" icon="clock" label="Add a time" onPress={() => set({ at: '09:00', end: what === 'event' ? '10:00' : '' })} />}</View>
-        {what === 'event' && f.at ? <View style={{ flex: 1 }}><TimeField label="Ends" value={f.end || f.at} onChange={(end) => set({ end })} /></View> : null}
+        <View style={{ flex: 1 }}>{f.at ? <TimeField label="Starts" value={f.at} onChange={(at) => set({ at })} /> : <Button kind="secondary" icon="clock" label="Add a time" onPress={() => set({ at: '09:00', end: '10:00' })} />}</View>
+        {f.at ? <View style={{ flex: 1 }}><TimeField label="Ends" value={f.end || f.at} onChange={(end) => set({ end })} /></View> : null}
       </View>
       {f.at ? <Button kind="plain" small label="No set time" onPress={() => set({ at: '', end: '' })} /> : null}
       {placeField}

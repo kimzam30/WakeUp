@@ -165,13 +165,15 @@
   function fold(line) {
     const out = []; let cur = ''; let bytes = 0;
     for (const ch of line) {
-      const n = unescape(encodeURIComponent(ch)).length;
+      const cp = ch.codePointAt(0);
+      const n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
       if (bytes + n > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; }
       cur += ch; bytes += n;
     }
     out.push(cur);
     return out.join('\r\n ');
   }
+  const safeUrl = (v) => { const s = String(v ?? '').replace(/[\r\n\u0000-\u001f\u007f]/g, '').trim(); return /^https?:\/\//i.test(s) ? s : ''; };
   const day = (d) => d.replace(/-/g, '');
   const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const local = (d, hm) => `${day(d)}T${hm.replace(':', '')}00`;
@@ -188,7 +190,8 @@
     lines.push(`SUMMARY:${esc(summary)}`);
     if (location) lines.push(`LOCATION:${esc(location)}`);
     if (description) lines.push(`DESCRIPTION:${esc(description)}`);
-    if (url) lines.push(`URL:${url}`);
+    const cleanUrl = url ? safeUrl(url) : '';
+    if (cleanUrl) lines.push(`URL:${cleanUrl}`);
     lines.push('END:VEVENT');
   }
   const addHour = (hm) => { const m = Math.min(Planner.mins(hm) + 60, 23 * 60 + 59); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };

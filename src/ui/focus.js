@@ -46,7 +46,8 @@ const Focus = (() => {
     const title = ended === 'focus' ? 'Focus done. Take a break.' : 'Break over. Back to it.';
     const body = ended === 'focus' ? `${FocusCore.label[s.phase]}: ${L[s.phase]} minutes${t ? ` · ${t.text}` : ''}` : t ? t.text : 'Next focus has started.';
     globalThis.showNotice?.({ id: 'focus', kind: 'info', title, detail: body });
-    try { if (document.hidden || !document.hasFocus()) new Notification(title, { body, silent: false }); } catch { /* notifications off */ }
+    const notifyOk = typeof SET === 'undefined' || (SET.notificationsEnabled !== false && SET.notifyFocus !== false);
+    try { if (notifyOk && (document.hidden || !document.hasFocus())) new Notification(title, { body, silent: false }); } catch { /* notifications off */ }
   }
   function schedule() {
     clearInterval(timer); timer = null;
@@ -118,7 +119,12 @@ const Focus = (() => {
   // the page's security policy forbids inline styles, so the ring's progress is set from here
   const fill = (el) => { const r = $('.fc-ring', el); if (r) r.style.setProperty('--p', r.dataset.p); };
   function draw() { for (const el of views) if (el.isConnected) { el.innerHTML = html(); fill(el); } else views.delete(el); drawPanel(); }
+  function checkNewDay() {
+    const day = new Date().toDateString();
+    if (localStorage.getItem(`${KEY}.day`) !== day) { s = { ...s, done: 0 }; save(); try { localStorage.setItem(`${KEY}.day`, day); } catch { /* ignore */ } }
+  }
   function act(a, taskId, classId) { // classId: focus on a class with no task (the class panel)
+    checkNewDay();
     const now = Date.now();
     if (a === 'start') set(FocusCore.start(s, now, L, taskId ?? s.taskId, classId !== undefined ? classId : taskId !== undefined ? null : s.classId));
     if (a === 'pause') set(FocusCore.pause(s, now));
@@ -131,8 +137,7 @@ const Focus = (() => {
     el.addEventListener('click', (e) => { const b = e.target.closest('[data-focus]'); if (!b) return; if (b.dataset.focus === 'panel') openPanel(b); else act(b.dataset.focus); });
   }
   // a new day starts the count again
-  const day = new Date().toDateString();
-  if (localStorage.getItem(`${KEY}.day`) !== day) { s = { ...s, done: 0 }; save(); try { localStorage.setItem(`${KEY}.day`, day); } catch { /* ignore */ } }
+  checkNewDay();
   // catch up on phases that ended while WakeUp was closed, without a pile of notices
   for (let i = 0; i < 20; i++) { const ends = s.endsAt; const r = FocusCore.tick(s, Date.now(), L); if (!r.ended) break; if (r.ended === 'focus') record(ends); s = r.state; }
   save(); schedule(); report();

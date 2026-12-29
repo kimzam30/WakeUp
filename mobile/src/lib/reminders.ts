@@ -64,6 +64,7 @@ export const openSystemSettings = () => Linking.openSettings().catch(() => {});
 // ---- what to schedule (pure, so it can be reasoned about)
 type Plan = { id: string; at: number; channel: 'classes' | 'tasks'; category?: string; title: string; body: string; data: Record<string, string | number | null> };
 function plan(p: PlannerData, s: Settings, now = Date.now()): Plan[] {
+  if (s.notificationsEnabled === false) return [];
   const out: Plan[] = [];
   const mins = s.reminders;
   if (mins && s.notify.timetable !== false) {
@@ -82,7 +83,7 @@ function plan(p: PlannerData, s: Settings, now = Date.now()): Plan[] {
   }
   // when a class ends: "Were you there?" with Yes / Late / Missed (v4 8a). The next two days only, so the class and
   // task reminders keep their room under Android's alarm limit; classes with "Ask when the class ends" off are skipped.
-  if (s.notify.timetable !== false) {
+  if (s.attendanceEnabled === true && s.notify.timetable !== false) {
     for (const o of Planner.upcoming(p, new Date(now), 2)) {
       const at = Planner.at(o.date, o.end);
       if (at <= now || !Attendance.settingsOf(o.cls).ask || Attendance.markFor(p, o.ref, o.date)) continue;
@@ -256,14 +257,15 @@ Notifications.registerTaskAsync(ACTIONS).catch(() => {});
 
 // ---- tapping a reminder: open the class link, or the class in the timetable, or Tasks
 function handle(r: Notifications.NotificationResponse | null) {
-  if (r && r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) { act(r).catch(() => {}); return; }
-  const d = r?.notification.request.content.data as Record<string, string | null> | undefined;
+  if (!r) return;
+  if (r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) { act(r).catch(() => {}); return; }
+  const d = dataOf(r.notification);
   if (!d) return;
-  if (d.kind === 'class' && d.link) { openJoin(d.link).catch(() => router.navigate('/timetable')); return; }
-  if (d.kind === 'class' && d.classId) { router.navigate({ pathname: '/classes/[id]', params: { id: d.classId } }); return; }
-  if (d.kind === 'class') { router.navigate('/timetable'); return; }
+  if (d.kind === 'class' && typeof d.link === 'string' && d.link) { openJoin(d.link).catch(() => router.navigate('/timetable')); return; }
+  if (d.kind === 'class' && typeof d.classId === 'string' && d.classId) { router.navigate({ pathname: '/classes/[id]', params: { id: d.classId } }); return; }
+  if (d.kind === 'class' || d.kind === 'notes') { router.navigate('/timetable'); return; }
   if (d.kind === 'tasks') router.navigate('/tasks');
-  if (d.kind === 'attend' && d.classId) router.navigate({ pathname: '/classes/[id]', params: { id: d.classId } });
+  if (d.kind === 'attend' && typeof d.classId === 'string' && d.classId) router.navigate({ pathname: '/classes/[id]', params: { id: d.classId } });
 }
 let handledLaunch = false;
 export function listenForTaps() {
@@ -288,5 +290,6 @@ export async function registerTopUp() {
 onPlanner(() => rescheduleSoon());
 onSettings((prev, next) => {
   if (prev.reminders !== next.reminders || prev.classLabel !== next.classLabel || prev.taskReminder !== next.taskReminder
-    || prev.notify.timetable !== next.notify.timetable || prev.notify.tasks !== next.notify.tasks) rescheduleSoon(300);
+    || prev.notify.timetable !== next.notify.timetable || prev.notify.tasks !== next.notify.tasks
+    || prev.notificationsEnabled !== next.notificationsEnabled || prev.attendanceEnabled !== next.attendanceEnabled) rescheduleSoon(300);
 });

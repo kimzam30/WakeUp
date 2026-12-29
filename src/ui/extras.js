@@ -92,7 +92,7 @@ function openFeedback(prefill = {}) {
 function feedbackForm() {
   const f = FB;
   if (f.sent) return group('', row(f.queued ? 'Saved. It goes out when you’re back online' : 'Thanks, it’s sent', f.kind === 'bug' ? 'Kim reads every report. If it gets fixed, What’s new says so.' : 'Kim reads every one.', xbtn('fb-new', 'Send another')));
-  const seg = KIND_WORDS.map(([k, l]) => `<button role="radio" aria-checked="${f.kind === k}" data-x="fb-kind" data-v="${k}">${l}</button>`).join('');
+  const seg = KIND_WORDS.map(([k, l]) => `<button type="button" role="radio" aria-checked="${f.kind === k}" data-x="fb-kind" data-v="${k}">${l}</button>`).join('');
   return `<section class="set-group"><h2>Tell Kim</h2><div class="set-card pad"><form class="app-form fb-form" data-form="x-fb" novalidate>
     <div class="seg" role="radiogroup" aria-label="What is it">${seg}</div>
     <label class="wide"><span>${f.kind === 'bug' ? 'What happened, and what did you expect?' : f.kind === 'idea' ? 'What would help you?' : 'Your question'}</span>

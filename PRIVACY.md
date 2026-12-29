@@ -15,7 +15,7 @@ You sign in with Google through Supabase, which hosts WakeUp’s database. Supab
 To keep your devices in step, WakeUp stores this in that database:
 
 - **Timetable and tasks:** your classes, class changes (replacements, cancellations), tasks and semester dates, with any notes you wrote on them.
-- **Settings:** theme, accent colour, week start, nickname, reminder choices, the class label, the Today layout, your university and the apps you added (their name, address, colour and logo).
+- **Settings:** theme, accent colour, week start, nickname, reminder choices, attendance tracking preference, the class label, the Today layout, your university and the apps you added (their name, address, colour and logo).
 - **University suggestions:** only if you press Suggest my university: the university and learning site you typed, your note, and the names and addresses of the apps you added. Only you and the owner can read them; the owner uses them to add your university for everyone.
 - **Your calendar link:** only if you press Get my link (Settings → Timetable): a secret link, your time zone and whether tasks are included. Anyone who has the link can see your classes, exams and events (and tasks, if you include them), so share it only with your own calendar. Stop sharing ends it at once.
 - **A random device id:** so a device can tell its own changes from another’s. It is not your device’s name or any hardware id.

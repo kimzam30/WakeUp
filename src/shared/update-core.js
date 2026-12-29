@@ -51,14 +51,16 @@
   function pick(release, kind) {
     if (!release || release.draft || release.prerelease) return null;
     const assets = Array.isArray(release.assets) ? release.assets : [];
-    const file = assets.find((a) => PATTERNS[kind]?.test(a?.name) && fromRepo(a.browser_download_url));
+    const file = assets.find((a) => PATTERNS[kind]?.test(a?.name) && !/[/\\]/.test(a.name) && fromRepo(a.browser_download_url));
     const sums = assets.find((a) => a?.name === 'SHA256SUMS' && fromRepo(a.browser_download_url));
     const sig = assets.find((a) => a?.name === 'SHA256SUMS.sig' && fromRepo(a.browser_download_url));
     if (!file || !sums) return null;
+    const pagePrefix = `https://github.com/${REPO}/releases/`;
+    const page = typeof release.html_url === 'string' && release.html_url.startsWith(pagePrefix) ? release.html_url : `https://github.com/${REPO}/releases`;
     return {
       version: String(release.tag_name || '').replace(/^v/i, ''),
       name: file.name, url: file.browser_download_url, size: Number(file.size) || 0, sumsUrl: sums.browser_download_url, sigUrl: sig?.browser_download_url || null,
-      notes: cleanNotes(release.body), page: typeof release.html_url === 'string' ? release.html_url : `https://github.com/${REPO}/releases`,
+      notes: cleanNotes(release.body), page,
     };
   }
   // Release notes as a few plain lines: GitHub's markdown headings, links and the changelog footer dropped

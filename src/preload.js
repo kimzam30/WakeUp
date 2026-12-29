@@ -1,12 +1,27 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const listen = (ch) => (fn) => ipcRenderer.on(ch, (_e, v) => fn(v));
-// only WakeUp's own pages get the bridge, never a website that somehow ended up in one of its windows
-if (location.protocol === 'file:' && /\/ui\/(index|pop|link)\.html$/.test(location.pathname)) contextBridge.exposeInMainWorld('hub', {
+const listen = (ch) => (fn) => {
+  const h = (_e, v) => fn(v);
+  ipcRenderer.on(ch, h);
+  return () => ipcRenderer.removeListener(ch, h);
+};
+// only WakeUp's own pages get the bridge, never a website that somehow ended up in one of its windows;
+// link.html gets only the minimal link-bar methods it needs
+if (location.protocol === 'file:' && /\/ui\/link\.html$/.test(location.pathname)) {
+  contextBridge.exposeInMainWorld('hub', {
+    linkInit: () => ipcRenderer.invoke('link-init'),
+    onLink: listen('link'),
+    linkAction: (action) => ipcRenderer.send('link-action', action),
+    linkDrag: (on) => ipcRenderer.send('link-drag', !!on),
+    dockLink: (token) => ipcRenderer.invoke('dock-link', token),
+  });
+} else if (location.protocol === 'file:' && /\/ui\/(index|pop)\.html$/.test(location.pathname)) contextBridge.exposeInMainWorld('hub', {
   init: () => ipcRenderer.invoke('init'),
   onStatus: listen('status'),
   onUnread: listen('unread'),
+  onAudible: listen('audible'),
+  setVolume: (id, vol) => ipcRenderer.invoke('set-volume', id, vol),
   onCmd: listen('cmd'),
   focusState: (st) => ipcRenderer.send('focus-state', st), // the focus timer, for the tray icon and menu
   onFocused: listen('focused'),

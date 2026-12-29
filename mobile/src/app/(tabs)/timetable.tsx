@@ -8,22 +8,20 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card, Chip, Divider, Empty, Field, Head, IconButton, Line, Page, Pick, Row, Segmented, Sheet, Txt, useLayout } from '../../ui/kit';
 import { ClassIcon } from '../../ui/ClassBits';
 import { AttBadge, AttOcc } from '../../ui/Attendance';
-import { SwipePager } from '../../ui/motion';
 import { DateField, TimeField } from '../../ui/DateField';
 import { Icon } from '../../ui/Icon';
 import { R, S, STATUS, useTheme } from '../../ui/theme';
 import { Planner, Schema } from '../../lib/shared';
-import { setPlanner, useStore } from '../../lib/store';
+import { setPlanner, setTabSwipeBlocked, useStore } from '../../lib/store';
 import { DAYS, KIND, MONTHS, classLabel, classSub, fmtDate, fmtTime } from '../../lib/format';
 import { ClassTasks } from '../../ui/ClassTasks';
-import { useToday } from '../../lib/hooks';
-import type { Change, Kind, Occurrence, Semester } from '../../lib/types';
+import { useNow, useToday } from '../../lib/hooks';
+import type { Change, Kind, Occurrence, Semester, Task } from '../../lib/types';
 import { ClassNotes } from '../../ui/ClassNotes';
 import { undoToast } from '../../ui/Toast';
 import { openJoin } from '../../lib/open';
 import { AddSheet } from '../../ui/AddSheet';
 import { MonthGrid } from '../../ui/MonthGrid';
-import type { Task } from '../../lib/types';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthOf = (d: string) => `${d.slice(0, 7)}-01`;
@@ -121,7 +119,7 @@ export default function Timetable() {
       ) : view === 'month' ? (
         <Page max={1100}>
           {header}
-          <MonthGrid month={month} onPickDay={(d) => { setFirst(Planner.startOfWeek(d, weekStart)); setPick('week'); }} />
+          <MonthGrid month={month} onOpenWeek={(d) => { setFirst(Planner.startOfWeek(d, weekStart)); setPick('week'); }} onPickOcc={setSel} onEditItem={editItem} />
           <MonthItems month={month} onEdit={editItem} />
         </Page>
       ) : view === 'list' ? (
@@ -149,11 +147,11 @@ export default function Timetable() {
         </Page>
       ) : panel ? (
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          <View style={{ flex: 1 }}><WeekGrid header={header} byDay={byDay} onPick={setSel} picked={sel?.key} onSwipe={(d) => setFirst((f) => Planner.addDays(f, 7 * d))} onItem={editItem} /></View>
+          <View style={{ flex: 1 }}><WeekGrid header={header} byDay={byDay} onPick={setSel} picked={sel?.key} onItem={editItem} /></View>
           {sel ? <SidePanel o={sel} onClose={() => setSel(null)} /> : null}
         </View>
       ) : (
-        <WeekGrid header={header} byDay={byDay} onPick={setSel} onSwipe={(d) => setFirst((f) => Planner.addDays(f, 7 * d))} onItem={editItem} />
+        <WeekGrid header={header} byDay={byDay} onPick={setSel} onItem={editItem} />
       )}
       {panel ? null : <OccurrenceSheet o={sel} onClose={() => setSel(null)} />}
       <SemesterSheet open={semOpen} onClose={() => setSemOpen(false)} semester={planner.semester} />
@@ -233,13 +231,16 @@ function lanes(list: Occurrence[]) {
   return out;
 }
 
-// Week grid: hours down the side, one column per day. On phones the columns scroll sideways.
-function WeekGrid({ header, byDay, onPick, picked, onSwipe, onItem }: { header: ReactNode; byDay: { d: string; list: Occurrence[]; items: Task[] }[]; onItem: (t: Task) => void; onPick: (o: Occurrence) => void; picked?: string; onSwipe: (dir: 1 | -1) => void }) {
+// Week grid: hours down the side, one column per day. Prev/next week uses < > arrows so horizontal swipe switches app tabs.
+// On phones (e.g. Z Flip 5 360dp), blocks wrap to show Subject Name + Code, with an optional Fit/Wide column toggle.
+function WeekGrid({ header, byDay, onPick, picked, onItem }: { header: ReactNode; byDay: { d: string; list: Occurrence[]; items: Task[] }[]; onItem: (t: Task) => void; onPick: (o: Occurrence) => void; picked?: string }) {
   const { c } = useTheme();
   const { size } = useLayout();
   const mode = useStore((s) => s.settings.classLabel);
   const today = useToday();
+  const nowMs = useNow();
   const [cardW, setCardW] = useState(0);
+  const [wideCols, setWideCols] = useState(false);
   // weekdays always; Saturday and Sunday together, when either has something on
   const weekend = (d: string) => { const g = Planner.parse(d).getDay(); return g === 0 || g === 6; };
   const busyWeekend = byDay.some((x) => weekend(x.d) && x.list.length);
@@ -248,21 +249,25 @@ function WeekGrid({ header, byDay, onPick, picked, onSwipe, onItem }: { header: 
   const all = shown.flatMap((x) => x.list);
   const from = Math.min(8, ...all.map((o) => Math.floor(Planner.mins(o.start) / 60)));
   const to = Math.max(18, ...all.map((o) => Math.ceil(Planner.mins(o.end) / 60)));
-  const HOUR = phone ? 56 : 64; const gutter = phone ? 34 : 44;
-  // columns fill the measured width. Phones fit the whole week (compact blocks, swipe for the next week, tap a
-  // block for its details); bigger screens keep a readable minimum and scroll sideways when they must.
-  const col = phone ? (cardW ? (cardW - gutter) / shown.length : 0)
-    : Math.max(112, cardW ? (cardW - 2 - gutter) / shown.length : 0); // wide enough for a whole status chip (“Replacement”)
+  const HOUR = phone ? 60 : 64; const gutter = phone ? 32 : 44;
+  const col = phone && !wideCols ? (cardW ? (cardW - gutter) / shown.length : 0)
+    : Math.max(112, cardW ? (cardW - 2 - gutter) / shown.length : 0);
   const tight = col < 90;
-  const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
-  // when the days don't fit they scroll sideways; when they do, swiping sideways changes the week
-  // phones fit the week by construction (col is sized from the width), so only bigger screens can overflow; the +2
-  // border here used to make every phone count as overflowing, which turned week swiping off (found in v4 Phase 6)
-  const overflow = !cardW || (!phone && gutter + col * shown.length + 2 > cardW + 1);
+  const nowDt = new Date(nowMs);
+  const nowMins = nowDt.getHours() * 60 + nowDt.getMinutes();
+  const overflow = !cardW || (gutter + col * shown.length + 2 > cardW + 1);
+  useEffect(() => {
+    setTabSwipeBlocked(!!(wideCols && overflow));
+    return () => setTabSwipeBlocked(false);
+  }, [wideCols, overflow]);
   return (
     <Page max={1400}>
       {header}
-      <SwipePager onSwipe={onSwipe} enabled={!overflow}>
+      {phone ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: -S(2) }}>
+          <Button kind="plain" small label={wideCols ? 'Fit week' : 'Wide columns'} onPress={() => setWideCols((v) => !v)} />
+        </View>
+      ) : null}
       <View>
         <View onLayout={(e) => setCardW(e.nativeEvent.layout.width)} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEnabled={overflow}>
@@ -302,14 +307,21 @@ function WeekGrid({ header, byDay, onPick, picked, onSwipe, onItem }: { header: 
                     const sub = classSub(o.cls, mode);
                     const chip = STATUS[o.status]; const extra = chip && h >= 44 ? 26 : 0; // the status chip sits at the bottom of the block, like desktop
                     const dashed = o.status !== 'normal' && o.status !== 'online';
+                    // On compact phones (e.g. Z Flip 5 360dp), show wrapped Subject Name alongside code whenever height allows
+                    const tightSub = sub || (mode === 'code' && o.cls.name && o.cls.name !== o.cls.code ? o.cls.name : '');
                     return (
                       <Pressable key={o.key} accessibilityRole="button" accessibilityLabel={`${classLabel(o.cls, mode)} ${fmtTime(o.start)}${chip ? `, ${chip[0]}` : ''}`} onPress={() => onPick(o)}
                         style={({ pressed }) => ({ position: 'absolute', top: top + 2, left: (tight ? 1 : 3) + lane * w, width: w - (of > 1 ? 2 : 0), height: h - 4, borderRadius: tight ? 6 : 8, borderCurve: 'continuous', padding: tight ? 3 : S(2), gap: 1, overflow: 'hidden',
                           backgroundColor: `${o.cls.color}${pressed || picked === o.key ? '33' : '1f'}`, borderLeftWidth: 3, borderLeftColor: o.cls.color, opacity: o.live ? 1 : 0.5,
                           ...(dashed ? { borderWidth: 1, borderLeftWidth: 3, borderStyle: 'dashed' as const, borderColor: o.live ? o.cls.color : c.line } : null),
                           outlineWidth: picked === o.key ? 2 : 0, outlineColor: o.cls.color })}>
-                        <Txt kind="small" numberOfLines={1} adjustsFontSizeToFit={tight} minimumFontScale={0.6} style={{ fontWeight: '700', fontSize: tight ? 11 : 13, lineHeight: tight ? 12 : 18, textDecorationLine: o.live ? 'none' : 'line-through' }}>{classLabel(o.cls, mode)}</Txt>
-                        {tight ? (chip ? <View style={{ marginTop: 'auto', width: 6, height: 6, borderRadius: 3, backgroundColor: c[chip[1]] }} /> : null) : <>
+                        <Txt kind="small" numberOfLines={tight ? (h >= 56 && !tightSub ? 2 : 1) : 1} adjustsFontSizeToFit={tight && !tightSub} minimumFontScale={0.7} style={{ fontWeight: '700', fontSize: tight ? 10.5 : 13, lineHeight: tight ? 12 : 18, textDecorationLine: o.live ? 'none' : 'line-through' }}>{classLabel(o.cls, mode)}</Txt>
+                        {tight ? (
+                          <>
+                            {tightSub && h >= 44 ? <Txt kind="small" muted numberOfLines={h >= 84 ? 2 : 1} style={{ fontSize: 9.5, lineHeight: 11 }}>{tightSub}</Txt> : null}
+                            {chip ? <View style={{ marginTop: 'auto', width: 6, height: 6, borderRadius: 3, backgroundColor: c[chip[1]] }} /> : null}
+                          </>
+                        ) : <>
                         {sub && h > 60 + extra ? <Txt kind="small" numberOfLines={1} style={{ fontWeight: '500', fontSize: 12 }}>{sub}</Txt> : null}
                         {h > 44 + extra ? <Txt kind="small" muted numberOfLines={1} style={{ fontSize: 12 }}>{[KIND[o.kind], o.section].filter(Boolean).join(' · ')}</Txt> : null}
                         {h > 76 + extra && !o.notes?.length ? <Txt kind="small" muted numberOfLines={1} style={{ fontSize: 12 }}>{o.mode === 'online' ? 'Online' : o.venue}</Txt> : null}
@@ -326,7 +338,6 @@ function WeekGrid({ header, byDay, onPick, picked, onSwipe, onItem }: { header: 
           </View>
         </ScrollView>
       </View>
-      </SwipePager>
     </Page>
   );
 }
@@ -372,7 +383,7 @@ type Form = { date: string | null; start: string; end: string; venue: string; li
 function OccurrenceBody({ o, onDone }: { o: Occurrence; onDone: () => void }) {
   const { c } = useTheme();
   const mode = useStore((s) => s.settings.classLabel);
-  const [sub, setSub] = useState<null | 'online' | 'move' | 'replace'>(null);
+  const [sub, setSub] = useState<null | 'online' | 'move' | 'replace' | 'edit-replace'>(null);
   const [f, setF] = useState<Form>({ date: o.date, start: o.start, end: o.end, venue: '', link: '', note: '' });
   const [err, setErr] = useState('');
   const set = (patch: Partial<Form>) => { setF((x) => ({ ...x, ...patch })); setErr(''); };
@@ -393,11 +404,12 @@ function OccurrenceBody({ o, onDone }: { o: Occurrence; onDone: () => void }) {
     }
     onDone();
   };
-  const open = (kind: 'online' | 'move' | 'replace') => {
+  const open = (kind: 'online' | 'move' | 'replace' | 'edit-replace') => {
     setSub(kind); setErr('');
     setF(kind === 'move' ? { date: Planner.addDays(o.date, 7), start: o.start, end: o.end, venue: '', link: '', note: '' }
-      : kind === 'replace' ? { date: Planner.addDays(o.date, 1), start: o.start, end: o.end, venue: o.venue, link: '', note: '', kind: o.kind, section: o.section || '' }
-        : { date: o.date, start: o.start, end: o.end, venue: '', link: o.link || '', note: '' });
+      : kind === 'edit-replace' ? { date: o.date, start: o.start, end: o.end, venue: o.venue || '', link: o.link || '', note: o.note || '', kind: o.kind, section: o.section || '' }
+        : kind === 'replace' ? { date: Planner.addDays(o.date, 1), start: o.start, end: o.end, venue: o.venue, link: '', note: '', kind: o.kind, section: o.section || '' }
+          : { date: o.date, start: o.start, end: o.end, venue: '', link: o.link || '', note: '' });
   };
   const submit = () => {
     if (sub === 'online') {
@@ -408,7 +420,10 @@ function OccurrenceBody({ o, onDone }: { o: Occurrence; onDone: () => void }) {
     if (e) { setErr(e); return; }
     const when = { start: f.start, end: f.end, venue: f.venue.trim(), link: f.link.trim() };
     if (sub === 'move') setChange({ type: 'moved', sessionId: o.sessionId, toDate: f.date, ...when });
-    else {
+    else if (sub === 'edit-replace' && o.change) {
+      setPlanner((p) => ({ changes: p.changes.map((x) => (x.id === o.change!.id ? { ...x, date: f.date!, ...when, note: f.note.trim(), kind: f.kind ?? 'lecture', section: f.section ?? '' } : x)) }));
+      onDone();
+    } else {
       setPlanner((p) => ({ changes: [...p.changes, { id: Schema.newId('x'), ...NO_CHANGE, type: 'replacement', classId: o.classId, date: f.date!, ...when, note: f.note.trim(), kind: f.kind ?? 'lecture', section: f.section ?? '' } as Change] }));
       onDone();
     }
@@ -450,7 +465,7 @@ function OccurrenceBody({ o, onDone }: { o: Occurrence; onDone: () => void }) {
       {o.link && o.live ? <Button kind="primary" icon="video" label="Join meeting" onPress={() => { openJoin(o.link!).catch(() => {}); }} /> : null}
       {sub ? (
         <View style={{ gap: S(3) }}>
-          <Txt kind="headline">{sub === 'online' ? 'Online this time' : sub === 'move' ? 'Postpone or move' : 'Add a replacement class'}</Txt>
+          <Txt kind="headline">{sub === 'online' ? 'Online this time' : sub === 'move' ? 'Postpone or move' : sub === 'edit-replace' ? 'Edit replacement class' : 'Add a replacement class'}</Txt>
           {sub !== 'online' ? <>
             {o.cls.sessions.length ? (
               <View style={{ gap: S(1) }}>
@@ -474,11 +489,11 @@ function OccurrenceBody({ o, onDone }: { o: Occurrence; onDone: () => void }) {
             ) : null}
           </> : null}
           <Field label={sub === 'online' ? 'Meeting link (optional)' : 'Meeting link (if online)'} value={f.link} onChangeText={(link) => set({ link })} placeholder="https://…" keyboardType="url" autoCapitalize="none" autoCorrect={false} />
-          {sub === 'replace' ? <Segmented label="Kind" value={f.kind ?? 'lecture'} onChange={(k) => set({ kind: k })} options={KIND_OPTIONS} /> : null}
-          {sub === 'replace' ? <Field label="Note" value={f.note} onChangeText={(n) => set({ note: n })} placeholder="e.g. replaces the cancelled lecture on Tuesday" maxLength={200} /> : null}
+          {sub === 'replace' || sub === 'edit-replace' ? <Segmented label="Kind" value={f.kind ?? 'lecture'} onChange={(k) => set({ kind: k })} options={KIND_OPTIONS} /> : null}
+          {sub === 'replace' || sub === 'edit-replace' ? <Field label="Note" value={f.note} onChangeText={(n) => set({ note: n })} placeholder="e.g. replaces the cancelled lecture on Tuesday" maxLength={200} /> : null}
           {err ? <Txt kind="small" style={{ color: c.bad }}>{err}</Txt> : null}
           <View style={{ flexDirection: 'row', gap: S(2), flexWrap: 'wrap' }}>
-            <Button kind="primary" small label={sub === 'online' ? 'Make it online' : sub === 'move' ? 'Move class' : 'Add replacement'} onPress={submit} />
+            <Button kind="primary" small label={sub === 'online' ? 'Make it online' : sub === 'move' ? 'Move class' : sub === 'edit-replace' ? 'Save replacement' : 'Add replacement'} onPress={submit} />
             <Button kind="plain" small label="Cancel" onPress={() => { setSub(null); setErr(''); }} />
           </View>
         </View>
@@ -495,6 +510,7 @@ function OccurrenceBody({ o, onDone }: { o: Occurrence; onDone: () => void }) {
           {changeable ? <Txt kind="small" muted>Just this date</Txt> : null}
           <View style={{ flexDirection: 'row', gap: S(2), flexWrap: 'wrap' }}>
             {o.change && o.status !== 'replacement' && o.status !== 'moved-in' ? <Button small icon="reload" label="Undo this change" onPress={() => setChange(null)} /> : null}
+            {o.status === 'replacement' && o.change ? <Button small icon="edit" label="Edit replacement…" onPress={() => open('edit-replace')} /> : null}
             {o.status === 'replacement' ? <Button small kind="danger" icon="trash" label="Remove replacement" onPress={() => setChange(null)} /> : null}
             {o.status === 'moved-in' ? <Button small icon="reload" label="Undo move" onPress={() => setChange(null)} /> : null}
             {changeable ? <>

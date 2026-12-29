@@ -63,7 +63,7 @@
 
   // ---- icons for your own apps
   const ICON_MAX = 90000; // characters in the data: URL; it syncs inside settings
-  const ICON_RE = /^data:image\/(png|x-icon|vnd\.microsoft\.icon|jpeg|webp|gif|svg\+xml);base64,[a-z0-9+/=]+$/i;
+  const ICON_RE = /^data:image\/(png|x-icon|vnd\.microsoft\.icon|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i;
   const isIcon = (s) => typeof s === 'string' && s.length < ICON_MAX && ICON_RE.test(s);
   // Raster icons only: Android can't draw SVG, and SVG can carry scripts
   const RASTER = /^image\/(png|x-icon|vnd\.microsoft\.icon|jpeg|webp|gif)$/i;

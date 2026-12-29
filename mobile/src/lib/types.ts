@@ -32,6 +32,8 @@ export type Settings = {
   teamsCache?: boolean; // this device only: let Teams keep its offline worker (off by default: it breaks on Android)
   accent?: string; // a preset id from look-core.js
   today?: { order: string[]; hidden: string[] }; // Today's sections: order and hidden (synced)
-  university?: string; // a preset id (presets.ts): 'mmu', 'other' or one from the cloud (synced)
+  university?: string; // a preset id (presets.ts): any built-in university, 'other', or one from the cloud (synced)
   universityPreset?: unknown; // the cloud preset as it was when picked, so it works offline (synced)
+  notificationsEnabled?: boolean; // master notification toggle (default true)
+  attendanceEnabled?: boolean; // global master switch (asked at onboarding, OFF by default for new installs)
 };

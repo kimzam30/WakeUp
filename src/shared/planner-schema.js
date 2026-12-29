@@ -35,9 +35,11 @@
       let id = ident(c.id, 'k'); if (seen.has(id)) id = ident('', 'k'); seen.add(id);
       const sessions = (Array.isArray(c.sessions) ? c.sessions : []).slice(0, 12).filter(isObj).map((x) => {
         let sid = ident(x.id, 's'); if (sessionIds.has(sid)) sid = ident('', 's'); sessionIds.add(sid);
+        const startHm = hm(x.start) || '09:00';
+        const endFallback = (() => { const m = Math.min(Planner.mins(startHm) + 60, 23 * 60 + 59); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; })();
         return {
           id: sid, kind: oneOf(x.kind, ['lecture', 'tutorial', 'lab'], 'lecture'), section: text(x.section, 20),
-          day: Math.round(num(x.day, 0, 6, 1)), start: hm(x.start) || '09:00', end: hm(x.end) || '10:00',
+          day: Math.round(num(x.day, 0, 6, 1)), start: startHm, end: hm(x.end) || endFallback,
           venue: text(x.venue, 80), mode: oneOf(x.mode, ['campus', 'online'], 'campus'), link: httpsLink(x.link),
         };
       }).filter((x) => x.end > x.start);
@@ -56,7 +58,7 @@
     // One-off changes to a class meeting, plus notes on one ('note': a quiz, a test, something to bring…).
     // A replacement has its own kind and section; a note points at its meeting with `ref` (a session id, or the id
     // of the replacement or move that created the meeting) and the date.
-    const changes = (Array.isArray(r.changes) ? r.changes : []).slice(-1000).filter(isObj).map((x) => {
+    const changes = (Array.isArray(r.changes) ? r.changes : []).slice(-4000).filter(isObj).map((x) => {
       const type = oneOf(x.type, ['cancelled', 'online', 'moved', 'replacement', 'note', 'attendance'], null);
       const c = {
         id: ident(x.id, 'x'), type,
@@ -76,7 +78,7 @@
       classId: classIds.has(t.classId) ? t.classId : null, created: num(t.created, 0, 1e14, Date.now()), doneAt: t.done ? num(t.doneAt, 0, 1e14, Date.now()) : null,
       // an exam or test (v3): a task with a time and a place. The fields exist only on exams, so other tasks keep
       // their shape (and don't re-sync); older versions show an exam as a task due that day.
-      ...(t.exam === true ? { exam: true, at: hm(t.at), venue: text(t.venue, 80) } : null),
+      ...(t.exam === true ? { exam: true, at: hm(t.at), ...(hm(t.at) && hm(t.end) > hm(t.at) ? { end: hm(t.end) } : null), venue: text(t.venue, 80) } : null),
       // an event (v4): something on a day that isn't a to-do (club fair, briefing, a talk), shown in the timetable.
       // Same rule as exams: the fields exist only on events; older versions show it as a task due that day.
       ...(t.event === true && t.exam !== true ? { event: true, at: hm(t.at), end: hm(t.at) && hm(t.end) > hm(t.at) ? hm(t.end) : null, venue: text(t.venue, 80) } : null),

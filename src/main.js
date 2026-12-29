@@ -84,13 +84,19 @@ const isTeamsLink = (url) => hostIn(url, ['teams.microsoft.com', 'teams.cloud.mi
 const isDocNav = (url) => hostIn(url, uniHosts()) && /\/(pluginfile\.php|mod\/resource\/view\.php)/.test(safeUrl(url)?.pathname || '');
 
 // ---- services: your university's apps, the built-ins from services.json, and your own apps (Settings → Apps)
-const BASE_SERVICES = require('./services.json'); // Microsoft 365, Timetable and Tasks
-// The university's learning site always runs as 'ebwise' (its own name and address), its other apps as uni-1…uni-4
+const BASE_SERVICES = require('./services.json'); // Timetable, Tasks, and Microsoft 365
+const LOCAL_SERVICES = BASE_SERVICES.filter((x) => x.kind === 'local');
+const M365_SERVICES = BASE_SERVICES.filter((x) => x.kind !== 'local');
+// The university's learning site always runs as 'ebwise' (its own name and address), its other apps as uni-1…uni-4.
+// Suite-aware: M365 universities get Outlook/Calendar/To Do/Teams; Google Workspace universities get Gmail/Classroom/Calendar/Meet;
+// Custom ("other") starts clean with Timetable & Tasks so the student adds only the apps they use.
 function builtinFor(s) {
   const p = Presets.presetFor(s?.university, s?.universityPreset);
   const lms = p.lms ? [{ id: 'ebwise', name: p.lms.name, url: p.lms.url, partition: 'persist:ebwise', color: p.lms.color, media: false, hosts: p.hosts, ...(p.lms.signIn ? { signIn: p.lms.signIn } : {}) }] : [];
   const more = p.apps.map((a, i) => ({ id: `uni-${i + 1}`, name: a.name, url: a.url, partition: 'persist:ebwise', color: a.color, media: false, hosts: p.hosts }));
-  return [...lms, ...more, ...BASE_SERVICES];
+  const suite = p.suite || (p.microsoft === false ? 'google' : 'microsoft');
+  const suiteApps = suite === 'google' ? Presets.GOOGLE_APPS : suite === 'custom' ? [] : M365_SERVICES;
+  return [...lms, ...more, ...LOCAL_SERVICES, ...suiteApps];
 }
 let BUILTIN = builtinFor(null);
 // saved sign-ins (Settings → Apps), filled only on the sign-in pages each account is set up for (src/signins.js)
@@ -142,8 +148,8 @@ const keepsRunning = (id) => !lowMem() && !!byId[id]?.keepAlive;
 const tabCap = () => (lowMem() ? 3 : MAX_TABS);
 const sleepAfter = () => (lowMem() ? Math.min(state.settings.sleepMinutes || 5, 5) : state.settings.sleepMinutes);
 const valid = (id) => typeof id === 'string' && Object.hasOwn(byId, id) && !byId[id].hidden;
-// Camera/mic/screen only for services flagged "media" in services.json (Teams).
-const MEDIA_HOSTS = [...new Set(BASE_SERVICES.filter((s) => s.media && s.url).flatMap((s) => [new URL(s.url).hostname, ...(s.mediaHosts || [])]))];
+// Camera/mic/screen only for services flagged "media" (Teams and Google Meet).
+const MEDIA_HOSTS = [...new Set([...BASE_SERVICES, ...Presets.GOOGLE_APPS].filter((s) => s.media && s.url).flatMap((s) => [new URL(s.url).hostname, ...(s.mediaHosts || [])]))];
 const isMediaHost = (url) => hostIn(url, MEDIA_HOSTS);
 // apps you added and allowed the microphone (voice chat in an AI app): audio only, never the camera or your screen
 const isMicHost = (url) => { try { const h = new URL(url).hostname; return (state?.settings?.customApps || []).some((c) => c.mic && new URL(c.url).hostname === h); } catch { return false; } };
@@ -189,11 +195,12 @@ const isLocal = (id) => byId[id]?.kind === 'local';
 const settingsDefaults = () => ({
   launch: 'last', startHidden: false, onClose: 'tray',
   sleepMinutes: 10, sleepWhenHidden: true, lowMemory: false,
-  hidden: ['todo'], order: [], notify: {}, keepAlive: {},
+  hidden: ['todo'], order: [], notify: {}, keepAlive: {}, volume: {},
   downloadDir: '', askDownload: false, openDownload: false, notifyDownload: true,
   externalLinks: 'browser', docLinks: 'beside',
   theme: 'system', zoom: 100, compact: false, labels: true, sideWidth: 0,
   nickname: '', reminders: 10, weekStart: 1, classLabel: 'code', taskReminder: '08:00',
+  notificationsEnabled: true, notifyFocus: true, attendanceEnabled: false,
   screenshotDir: '', screenshotCopy: true,
   customApps: [], autoUpdate: true, accent: 'blue', today: Look.todayDefault(),
   university: Presets.DEFAULT_ID, universityPreset: null,
@@ -238,6 +245,7 @@ function cleanSettings(raw, legacy = {}) {
     order: idList(r.order),
     notify: idMap(r.notify),
     keepAlive: idMap(r.keepAlive),
+    volume: Object.fromEntries(Object.entries(isObj(r.volume) ? r.volume : {}).filter(([k, v]) => ids.includes(k) && Number.isFinite(Number(v))).map(([k, v]) => [k, Math.max(0, Math.min(200, Math.round(Number(v))))])),
     downloadDir: path.isAbsolute(dir) ? dir : '',
     askDownload: bool(r.askDownload, d.askDownload),
     openDownload: bool(r.openDownload, d.openDownload),
@@ -252,6 +260,9 @@ function cleanSettings(raw, legacy = {}) {
     nickname: text(r.nickname, 30),
     reminders: oneOf(Number(r.reminders), [0, 5, 10, 15], d.reminders),
     weekStart: oneOf(Number(r.weekStart), [0, 1], d.weekStart),
+    notificationsEnabled: bool(r.notificationsEnabled, d.notificationsEnabled),
+    notifyFocus: bool(r.notifyFocus, d.notifyFocus),
+    attendanceEnabled: bool(r.attendanceEnabled, d.attendanceEnabled),
     classLabel: oneOf(r.classLabel, ['code', 'name', 'both'], d.classLabel),
     taskReminder: r.taskReminder === '' || r.taskReminder === null ? '' : (/^([01]\d|2[0-3]):[0-5]\d$/.test(r.taskReminder) ? r.taskReminder : d.taskReminder), // phone/tablet only; '' = off
     screenshotDir: path.isAbsolute(text(r.screenshotDir, 1000)) ? text(r.screenshotDir, 1000) : '',
@@ -431,7 +442,7 @@ function writeState() {
   clearTimeout(saveTimer); saveTimer = null;
   try {
     fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
-    fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(state, null, 2));
+    fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(state, null, 2), { mode: 0o600 });
     fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); // atomic: a crash mid-write can't corrupt state.json
   } catch (e) { log('saving state failed', e); }
 }
@@ -448,13 +459,13 @@ function writeDesktopEntry() {
 Type=Application
 Name=${APP}
 GenericName=Workspace
-Comment=Ebwise, Outlook, Teams, your timetable and tasks in one window
+Comment=Your university LMS, email, meetings, timetable and tasks in one calm window
 Exec=${exec} %U
 TryExec=${EXEC()}
 Icon=wakeup
 Terminal=false
-Categories=Office;Network;
-Keywords=mail;teams;outlook;calendar;todo;ebwise;mmu;workhub;
+Categories=Office;Network;Education;
+Keywords=mail;teams;outlook;gmail;classroom;moodle;timetable;student;wakeup;
 StartupNotify=true
 StartupWMClass=wakeup
 SingleMainWindow=true
@@ -521,7 +532,11 @@ function configureSession(partition) {
   configured.add(partition);
   const ses = session.fromPartition(partition);
   ses.setUserAgent(UA);
-  const notifyOk = (wc) => { const id = wc && paneIdOf(wc); return !(id && state.settings.notify[id] === false); };
+  const notifyOk = (wc) => {
+    if (state.settings.notificationsEnabled === false || (focusNow?.phase === 'focus' && focusNow.left == null)) return false;
+    const id = wc && paneIdOf(wc);
+    return !(id && state.settings.notify[id] === false);
+  };
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     const url = details.requestingUrl || wc.getURL();
     if (permission === 'media' && !isMediaHost(url) && isMicHost(url)) return cb((details.mediaTypes || []).length > 0 && details.mediaTypes.every((t) => t === 'audio'));
@@ -606,14 +621,14 @@ function onDownload(item, wc, partition) {
       else { send('cmd', { name: 'close', arg: filePane }); openFile(d.path); }
     } else if (st === 'completed') {
       if (s.openDownload && !RUNNABLE.test(d.path)) openFile(d.path);
-      else if (s.notifyDownload && Notification.isSupported()) {
+      else if (s.notifyDownload && s.notificationsEnabled !== false && !(focusNow?.phase === 'focus' && focusNow.left == null) && Notification.isSupported()) {
         const n = new Notification({ title: 'Download finished', body: d.name, icon: ICON });
         n.on('click', () => (VIEWABLE.test(d.path) ? viewPath(d.path) : openFile(d.path)));
         n.show();
       }
     } else if (st === 'interrupted') {
       log(`download failed: ${d.name}`);
-      if (Notification.isSupported()) new Notification({ title: 'Download failed', body: `${d.name}. Open Downloads in ${APP} to retry.`, icon: ICON }).show();
+      if (s.notificationsEnabled !== false && !(focusNow?.phase === 'focus' && focusNow.left == null) && Notification.isSupported()) new Notification({ title: 'Download failed', body: `${d.name}. Open Downloads in ${APP} to retry.`, icon: ICON }).show();
     }
     // kept across restarts without the source URL (SharePoint/Outlook links can carry access tokens)
     // the in-memory list keeps what's running plus the 20 newest finished ones (the same 20 saved below)
@@ -1084,10 +1099,13 @@ function createView(id) {
   configureSession(svc.partition);
   const keep = adopted[id]; delete adopted[id];
   if (keep) { // drop the link window's listeners; the pane wires its own below
-    for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'page-title-updated', 'before-input-event', 'did-create-window', 'context-menu']) keep.webContents.removeAllListeners(ev);
+    for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'did-finish-load', 'page-title-updated', 'before-input-event', 'did-create-window', 'context-menu']) keep.webContents.removeAllListeners(ev);
   }
   const view = keep && !keep.webContents.isDestroyed() ? keep : new WebContentsView({
-    webPreferences: { partition: svc.partition, sandbox: true, contextIsolation: true, spellcheck: true, plugins: svc.kind === 'file' },
+    webPreferences: {
+      partition: svc.partition, sandbox: true, contextIsolation: true, spellcheck: true, plugins: svc.kind === 'file',
+      ...(svc.kind === 'web' ? { preload: path.join(__dirname, 'web-preload.js') } : null),
+    },
   });
   view.setBorderRadius?.(p.popWin ? 0 : RADIUS);
   view.setBackgroundColor(BG());
@@ -1096,14 +1114,22 @@ function createView(id) {
   // with tabs, this view may stop being the active one: only the active tab reports status to the pane
   const active = () => p.view === view;
   const entry = () => p.tabs?.find((t) => t.view === view);
+  const parseUnread = (title) => { const m = String(title || '').match(/^\((\d+)\)|\((\d+)\)\s*$|^(\d+)\s+unread/i); return m ? Number(m[1] || m[2] || m[3]) : 0; };
   wc.on('page-title-updated', (_e, title) => {
     if (svc.kind === 'file') { if (!svc.local) renameFile(id, title); return; }
     if (active()) p.title = title; else { const t = entry(); if (t) t.title = title; }
     if (p.tabs) sendTabs(id);
-    if (!active()) return;
-    const m = title.match(/^\((\d+)\)|\((\d+)\)\s*$|^(\d+)\s+unread/i);
-    const n = m ? Number(m[1] || m[2] || m[3]) : 0;
+    // Sum unread across active + background tabs so background Outlook/Teams tabs keep updating badges
+    const n = p.tabs?.length
+      ? p.tabs.reduce((sum, t) => sum + parseUnread(t.view === p.view ? p.title : t.title), 0)
+      : parseUnread(p.title);
     if (n !== p.unread) { p.unread = n; updateBadge(); send('unread', { id, n }); }
+  });
+  wc.on('audio-state-changed', (e) => {
+    const audible = !!e?.audible;
+    const any = !!(p.view && !p.view.webContents.isDestroyed() && p.view.webContents.isCurrentlyAudible())
+      || (p.tabs || []).some((t) => t.view && !t.view.webContents.isDestroyed() && t.view.webContents.isCurrentlyAudible());
+    send('audible', { id, audible: !!(audible || any) });
   });
   if (svc.custom && !svc.icon) wc.on('page-favicon-updated', (_e, favs) => { const c = state.settings.customApps.find((x) => x.id === id); if (c && !c.icon && !favTried.has(id)) { favTried.add(id); if (state.iconChecked) delete state.iconChecked[id]; findIcon(c, favs); } });
   const setUrl = (url) => { if (active()) p.url = url; else { const t = entry(); if (t) t.url = url; } if (p.tabs) saveTabsSoon(); };
@@ -1114,6 +1140,7 @@ function createView(id) {
   wc.on('did-finish-load', () => {
     signInAgain(id, wc);
     signIns.fill(wc, byId[id]?.from || id);
+    if (svc.kind === 'web') applyViewVolume(wc, state.settings.volume?.[id] ?? 100);
     if (state.settings.zoom !== 100) wc.setZoomFactor(state.settings.zoom / 100);
     if (!active()) return;
     if (p.status === 'error') return; // Chromium's error page finished; only retry() clears an error
@@ -1268,8 +1295,9 @@ function popOut(id) {
   w.on('close', () => {
     if (p.popWin !== w || quitting) return; // closed by us (dock/close), or app quitting: keep popped state for next launch
     // the user closed the window → dock the pane back into the layout
-    if (view && w.contentView.children.includes(view)) w.contentView.removeChildView(view);
-    view?.setBorderRadius?.(RADIUS);
+    const cur = p.view;
+    if (cur && w.contentView.children.includes(cur)) w.contentView.removeChildView(cur);
+    cur?.setBorderRadius?.(RADIUS);
     p.popWin = null; p.findOpen = false;
     send('cmd', { name: 'dock', arg: id });
   });
@@ -1593,7 +1621,7 @@ ipcMain.on('find-bar', (_e, { id, open } = {}) => {
   if (!open && wc) { wc.stopFindInPage('clearSelection'); wc.focus(); }
   if (p.popWin) { p.findOpen = !!open; fitPop(id); }
 });
-ipcMain.handle('settings-set', (_e, patch) => applySettings(patch));
+ipcMain.handle('settings-set', (e, patch) => { fromShell(e); return applySettings(patch); });
 // the bar on top of a link window
 ipcMain.handle('link-init', (e) => { const [token] = linkOf(e.sender); return token ? linkInfo(token) : null; });
 ipcMain.on('link-action', (e, action) => {
@@ -1613,20 +1641,23 @@ ipcMain.on('link-drag', (e, on) => {
 // the main window got the drop: dock it and let the shell place it
 ipcMain.handle('dock-link', (e, token) => (win && e.sender === win.webContents && typeof token === 'string' ? dockLink(token, 'none') : null));
 // Handlers that touch files, the screen or secrets answer WakeUp's own windows only, never a web page.
-const fromShell = (e) => { if (!shellWindows().some((w) => w.webContents === e.sender)) throw new Error('not allowed'); };
+const isShell = (e) => shellWindows().some((w) => w.webContents === e.sender);
+const fromShell = (e) => { if (!isShell(e)) throw new Error('not allowed'); };
 ipcMain.handle('pick-folder', async (e, what) => {
   fromShell(e);
   const shots = what === 'screenshots';
   const r = await dialog.showOpenDialog(win, { title: shots ? 'Save screenshots to' : 'Save downloads to', defaultPath: shots ? shotDir() : downloadDir(), properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0] || null;
 });
-ipcMain.on('clear-app-data', (_e, id) => { // after removing a custom app that had its own sign-in
+ipcMain.on('clear-app-data', (e, id) => { // after removing a custom app that had its own sign-in
+  if (!isShell(e)) return;
   if (typeof id !== 'string' || !/^c-[a-z0-9-]{1,40}$/.test(id) || byId[id]) return;
   const ses = session.fromPartition(`persist:${id}`);
-  Promise.all([ses.clearStorageData(), ses.clearCache()]).catch((e) => log('clearing app data failed', e));
+  Promise.all([ses.clearStorageData(), ses.clearCache()]).catch((err) => log('clearing app data failed', err));
 });
-ipcMain.on('download', (_e, { id, action } = {}) => { if (typeof id === 'string') downloadAction(id, action); });
-ipcMain.on('app', (_e, action) => {
+ipcMain.on('download', (e, { id, action } = {}) => { if (isShell(e) && typeof id === 'string') downloadAction(id, action); });
+ipcMain.on('app', (e, action) => {
+  if (!isShell(e)) return;
   if (action === 'logs') { fs.mkdirSync(LOG_DIR, { recursive: true }); shell.openPath(LOG_DIR); }
   if (action === 'downloads-folder') shell.openPath(downloadDir());
   if (action === 'shots-folder') { try { fs.mkdirSync(shotDir(), { recursive: true }); } catch { /* opened below anyway */ } shell.openPath(shotDir()); }
@@ -1643,7 +1674,7 @@ function setPlanner(patch, { fromCloud = false } = {}) {
   for (const w of shellWindows()) w.webContents.send('planner', state.planner);
   return state.planner;
 }
-ipcMain.handle('planner-set', (_e, patch) => setPlanner(patch));
+ipcMain.handle('planner-set', (e, patch) => { fromShell(e); return setPlanner(patch); });
 // v4 Phase 8: calendar link, learning-site deadlines, timetable from a screenshot, feedback (src/extras.js)
 const extras = require('./extras.js').createExtras({
   ipcMain, app, net, safeStorage, dialog, BrowserWindow, nativeImage, state, saveState, log, cloud: CloudConfig, fromShell: (e) => fromShell(e),
@@ -1663,6 +1694,7 @@ let presetCache = { at: 0, list: [] };
 ipcMain.handle('presets', async (e, action, data) => {
   fromShell(e);
   if (action === 'submit') {
+    if (!sync) return { error: 'Sync isn’t ready yet.' };
     try { await sync.submitPreset(Presets.submission(data)); return { ok: true }; } catch (err) { return { error: err.message }; }
   }
   let error = null;
@@ -1714,7 +1746,8 @@ function startSync() {
   // coming back to the window: catch up on anything that changed elsewhere (no polling while it's hidden)
   if (win && !win.isDestroyed()) for (const ev of ['show', 'restore']) win.on(ev, () => sync?.onShow());
 }
-ipcMain.handle('update', async (_e, action) => {
+ipcMain.handle('update', async (e, action) => {
+  fromShell(e);
   if (!updater) return null;
   if (action === 'check') return updater.check();
   if (action === 'install') { updater.install(); return updater.state(); }
@@ -1722,13 +1755,14 @@ ipcMain.handle('update', async (_e, action) => {
   if (action === 'restart') updater.restart();
   return updater.state();
 });
-ipcMain.handle('sync', async (_e, action) => {
+ipcMain.handle('sync', async (e, action) => {
+  fromShell(e);
   if (!sync) return null;
   if (action === 'sign-in') return withAvatar(await sync.signIn());
   if (action === 'sign-out') return withAvatar(await sync.signOut());
   // these two can fail (offline): the renderer gets {error} and says so
   if (action === 'sign-out-all' || action === 'delete-cloud') {
-    try { return withAvatar(await (action === 'delete-cloud' ? sync.deleteCloudData() : sync.signOut({ everywhere: true }))); } catch (e) { return { ...withAvatar(sync.status()), error: e.message }; }
+    try { return withAvatar(await (action === 'delete-cloud' ? sync.deleteCloudData() : sync.signOut({ everywhere: true }))); } catch (err) { return { ...withAvatar(sync.status()), error: err.message }; }
   }
   if (action === 'cancel') return withAvatar(sync.cancelSignIn());
   if (action === 'now') { await sync.syncNow(); return withAvatar(sync.status()); }
@@ -1736,12 +1770,14 @@ ipcMain.handle('sync', async (_e, action) => {
   return withAvatar(sync.status());
 });
 ipcMain.handle('planner-export', async (e) => {
+  fromShell(e);
   const w = BrowserWindow.fromWebContents(e.sender) || win;
   const r = await dialog.showSaveDialog(w, { title: 'Export timetable and tasks', defaultPath: path.join(app.getPath('documents'), 'WakeUp timetable.json'), filters: [{ name: 'WakeUp timetable', extensions: ['json'] }] });
   if (r.canceled || !r.filePath) return false;
   try { fs.writeFileSync(r.filePath, JSON.stringify({ app: APP, kind: 'planner', v: 1, planner: state.planner }, null, 2)); return true; } catch (err) { log('export failed', err); return false; }
 });
 ipcMain.handle('planner-import', async (e) => { // replaces the timetable; tasks from the file are added to yours
+  fromShell(e);
   const w = BrowserWindow.fromWebContents(e.sender) || win;
   const r = await dialog.showOpenDialog(w, { title: 'Import a timetable', defaultPath: app.getPath('documents'), filters: [{ name: 'WakeUp timetable', extensions: ['json'] }], properties: ['openFile'] });
   if (r.canceled || !r.filePaths[0]) return null;
@@ -1758,7 +1794,38 @@ ipcMain.handle('planner-import', async (e) => { // replaces the timetable; tasks
 // a meeting link goes to Teams; an Ebwise page (a class's course, from the class page) to the Ebwise pane
 const isEbwisePage = (url) => { const e = byId.ebwise; return !!e && safeUrl(url)?.host === safeUrl(e.url)?.host; };
 function openMeeting(url) { if (!isHttp(url)) return; if (isTeamsLink(url) && openInPane('teams', url)) return; if (isEbwisePage(url) && openInPane('ebwise', url)) return; openOut(url); }
-ipcMain.on('open-link', (_e, url) => { if (typeof url === 'string') openMeeting(url); });
+ipcMain.on('open-link', (e, url) => { if (isShell(e) && typeof url === 'string') openMeeting(url); });
+
+// ---- per-app 0-200% volume control + web Notification bridge (v3.0.0 Phase 4)
+function applyViewVolume(wc, vol) {
+  if (!wc || wc.isDestroyed()) return;
+  const v = Math.max(0, Math.min(200, Math.round(Number(vol) || 0)));
+  wc.setAudioMuted(v === 0);
+  wc.send('wakeup-volume', v);
+}
+ipcMain.handle('set-volume', (e, id, vol) => {
+  fromShell(e);
+  if (typeof id !== 'string' || !byId[id]) return 100;
+  const v = Math.max(0, Math.min(200, Math.round(Number(vol) || 0)));
+  state.settings.volume = { ...(state.settings.volume || {}), [id]: v };
+  saveState();
+  const p = panes.get(id);
+  if (p?.view) applyViewVolume(p.view.webContents, v);
+  for (const t of p?.tabs || []) if (t.view) applyViewVolume(t.view.webContents, v);
+  return v;
+});
+ipcMain.on('web-notify', (e, payload = {}) => {
+  if (state.settings.notificationsEnabled === false || (focusNow?.phase === 'focus' && focusNow.left == null)) return;
+  const id = paneIdOf(e.sender);
+  if (!id || state.settings.notify[id] === false) return;
+  if (!Notification.isSupported()) return;
+  const svc = byId[id];
+  const title = String(payload.title || svc?.name || APP).slice(0, 200);
+  const body = String(payload.body || '').slice(0, 500);
+  const n = new Notification({ title, body, silent: !!payload.silent, icon: ICON });
+  n.on('click', () => { showWindow(); send('cmd', { name: 'open', arg: id }); });
+  n.show();
+});
 
 // ---- class reminders: one timer, re-armed for the next class (and at least every 30 min, so sleep/suspend can't skew it)
 let reminderTimer = null; const reminded = new Set(); let remindedDay = '';
@@ -1766,7 +1833,7 @@ let reminderTimer = null; const reminded = new Set(); let remindedDay = '';
 let eveningTimer = null; let eveningDone = '';
 function scheduleEvening() {
   clearTimeout(eveningTimer);
-  if (state.settings.notify.timetable === false) return;
+  if (state.settings.notificationsEnabled === false || state.settings.notify.timetable === false) return;
   const today = Planner.today(); const at = Planner.at(today, '20:00'); const now = Date.now();
   if (now >= at && eveningDone !== today && now - at < 3 * 3600e3) { eveningDone = today; headsUp(Planner.addDays(today, 1)); }
   const next = now < at ? at : Planner.at(Planner.addDays(today, 1), '20:00');
@@ -1785,7 +1852,7 @@ let askTimer = null; const asked = new Set(); let askedDay = '';
 function scheduleAsk() {
   clearTimeout(askTimer);
   const today = Planner.today(); if (today !== askedDay) { askedDay = today; asked.clear(); }
-  if (state.settings.notify.timetable === false) return;
+  if (state.settings.notificationsEnabled === false || state.settings.attendanceEnabled !== true || state.settings.notify.timetable === false) return;
   const now = Date.now();
   for (const o of Attendance.toAsk(state.planner, today, now)) {
     if (!asked.has(o.key) && now - Planner.at(o.date, o.end) < 2 * 3600e3) askAbout(o); // not hours later (WakeUp was closed)
@@ -1810,7 +1877,7 @@ function scheduleReminder() {
   clearTimeout(reminderTimer);
   const day = Planner.today(); if (day !== remindedDay) { remindedDay = day; reminded.clear(); } // only today's matter
   const lead = state.settings.reminders * 60e3;
-  if (!lead || state.settings.notify.timetable === false) return;
+  if (!lead || state.settings.notificationsEnabled === false || state.settings.notify.timetable === false) return;
   const now = Date.now();
   const next = Planner.upcoming(state.planner, new Date(now), 8).find((o) => o.startsAt - lead > now - 60e3 && !reminded.has(o.key));
   const wait = next ? Math.max(0, next.startsAt - lead - now) : Infinity;
@@ -1904,14 +1971,23 @@ function composite(shellImg, parts) {
 const rectOk = (r) => isObj(r) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k])) && r.width >= 1 && r.height >= 1;
 // Attendance QR (v3, A6): look for a QR code on a meeting pane's screen (a shared slide in Teams or Meet).
 // One capture per call; the decoding runs in a worker thread (src/qr-worker.js). Only WakeUp's own windows can ask.
-let qrWorker = null; let qrSeq = 0; const qrWaiting = new Map();
+let qrWorker = null; let qrSeq = 0; let qrIdle = null; const qrWaiting = new Map();
+function stopQrWorker() {
+  clearTimeout(qrIdle); qrIdle = null;
+  if (qrWorker) { const w = qrWorker; qrWorker = null; w.terminate().catch(() => {}); }
+}
+app.once('before-quit', stopQrWorker);
 function qrDecode(img) {
+  clearTimeout(qrIdle);
   if (!qrWorker) {
     const { Worker } = require('node:worker_threads');
     // packaged builds keep the worker outside the archive (package.json → asarUnpack)
-    qrWorker = new Worker(path.join(__dirname, 'qr-worker.js').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`));
-    qrWorker.on('message', ({ id, text }) => { qrWaiting.get(id)?.(text); qrWaiting.delete(id); });
-    qrWorker.on('error', (e) => { log('qr worker:', e.message); for (const done of qrWaiting.values()) done(null); qrWaiting.clear(); qrWorker = null; });
+    const w = new Worker(path.join(__dirname, 'qr-worker.js').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`));
+    qrWorker = w;
+    w.on('message', ({ id, text }) => { qrWaiting.get(id)?.(text); qrWaiting.delete(id); if (!qrWaiting.size) { clearTimeout(qrIdle); qrIdle = setTimeout(stopQrWorker, 60e3); qrIdle.unref?.(); } });
+    const reset = (e) => { if (e) log('qr worker:', e.message); for (const done of qrWaiting.values()) done(null); qrWaiting.clear(); if (qrWorker === w) qrWorker = null; };
+    w.on('error', reset);
+    w.on('exit', () => reset());
   }
   const { width, height } = img.getSize(); const bitmap = img.toBitmap();
   const id = ++qrSeq;

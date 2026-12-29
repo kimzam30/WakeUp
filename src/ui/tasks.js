@@ -21,7 +21,7 @@ function TasksView(root) {
     <header class="lv-head"><div class="lv-title"><h2>Tasks</h2><span class="lv-sub"></span></div><div class="focus-box"></div></header>
     <form class="task-add" autocomplete="off">
       <span class="add-ico">${btnSvg('plus')}</span>
-      <input name="text" maxlength="300" placeholder="Try “lab report fri CSP1123”" aria-label="New task" aria-describedby="qa-hint">
+      <input name="text" maxlength="300" placeholder="Try “lab report fri CS204”" aria-label="New task" aria-describedby="qa-hint">
       <div class="add-opts">
         <div class="chips" role="radiogroup" aria-label="Due">
           <button type="button" role="radio" data-due="today">Today</button><button type="button" role="radio" data-due="tomorrow">Tomorrow</button><button type="button" role="radio" data-due="">No date</button><button type="button" role="radio" data-due="next" hidden title="The next time this class meets">Next class</button>
@@ -80,6 +80,7 @@ function TasksView(root) {
     else if (b.dataset.act === 'clear-done') savePlanner({ tasks: PL.tasks.filter((t) => !t.done) });
     else if (b.dataset.act === 'focus-add') input.focus();
     else if (b.dataset.act === 'focus-task') Focus.act('start', id);
+    else if (b.dataset.act === 'edit') { st.editing = id; render(); }
   });
   list.addEventListener('dblclick', (e) => { const t = e.target.closest('.t-text'); if (t) { st.editing = t.closest('[data-id]').dataset.id; render(); } });
   list.addEventListener('change', (e) => {
@@ -107,6 +108,7 @@ function TasksView(root) {
         ${t.lms ? `<span class="lms-chip${t.lms.gone ? ' gone' : ''}" title="${t.lms.gone ? 'It isn’t on the site any more. Delete it if it’s not needed.' : 'Imported from your learning site’s calendar'}">${t.lms.gone ? `Removed on ${esc(t.lms.site)}` : `${esc(t.lms.site)}${t.lms.at ? ` · ${esc(t.lms.at)}` : ''}`}</span>` : ''}
         <label class="due-chip${late ? ' late' : ''}"><span>${t.due ? esc(dueLabel(t.due, today)) : 'Add date'}</span><input type="date" name="due" value="${esc(t.due || '')}" aria-label="Due date"></label>
       </div></div>
+      ${t.done ? '' : `<button class="hbtn" data-act="edit" aria-label="Edit task" title="Edit task">${btnSvg('edit')}</button>`}
       ${t.done ? '' : `<button class="hbtn fo${Focus.taskId() === t.id ? ' on' : ''}" data-act="focus-task" aria-label="Focus on this task" title="Focus on this task for ${Focus.lengths().focus} minutes">${btnSvg('target')}</button>`}
       ${t.done ? '' : `<button class="hbtn ex${t.exam ? ' on' : ''}" data-act="exam" aria-pressed="${!!t.exam}" aria-label="${t.exam ? 'Not an exam' : 'Mark as an exam'}" title="${t.exam ? 'Not an exam' : 'Mark as an exam (countdown on Today)'}">${btnSvg('exam')}</button>`}
       <button class="hbtn del" data-act="del" aria-label="Delete task" title="Delete">${btnSvg('trash')}</button></li>`;

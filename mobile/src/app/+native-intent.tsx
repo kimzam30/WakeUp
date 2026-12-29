@@ -4,13 +4,16 @@
 // wakeup://join?url=… is a widget's Join button: open the meeting the same way the app's own Join does (lib/open.ts).
 import { openJoin } from '../lib/open';
 
+const ALLOWED = new Set(['/', '/timetable', '/tasks', '/apps', '/settings', '/focus', '/search']);
+
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
-  if (path.includes('auth-callback')) return initial ? '/' : null;
+  if (/^(?:wakeup:\/\/|\/)?auth-callback(?:[?#]|$)/.test(path)) return initial ? '/' : null;
   const join = /^(?:wakeup:\/\/|\/)?join\?(.*)$/.exec(path);
   if (join) {
     const url = new URLSearchParams(join[1]).get('url');
-    if (url && /^https?:\/\//.test(url)) setTimeout(() => { openJoin(url).catch(() => {}); }, initial ? 600 : 0); // after the app has mounted
+    if (url && /^https:\/\//i.test(url)) setTimeout(() => { openJoin(url).catch(() => {}); }, initial ? 600 : 0); // after the app has mounted
     return initial ? '/' : null;
   }
-  return path;
+  const clean = path.replace(/^wakeup:\/\//i, '/').split(/[?#]/)[0] || '/';
+  return ALLOWED.has(clean) ? clean : '/';
 }

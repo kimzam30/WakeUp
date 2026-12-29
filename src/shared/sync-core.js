@@ -11,7 +11,7 @@
   const LISTS = { class: 'classes', change: 'changes', task: 'tasks' };
   // settings that follow you between devices; window sizes, layouts, folders, sidebar and per-app notification
   // mutes stay on each device
-  const SYNCED_SETTINGS = ['theme', 'weekStart', 'nickname', 'reminders', 'classLabel', 'customApps', 'taskReminder', 'accent', 'today', 'university', 'universityPreset'];
+  const SYNCED_SETTINGS = ['theme', 'weekStart', 'nickname', 'reminders', 'classLabel', 'customApps', 'taskReminder', 'accent', 'today', 'university', 'universityPreset', 'attendanceEnabled'];
 
   const key = (kind, id) => `${kind}:${id}`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -80,7 +80,7 @@
   function refusedNames(planner, refused) {
     const all = explode(planner);
     return (refused || []).filter((k) => all.has(k)).map((k) => { const r = all.get(k); const d = r.data || {};
-      return String(d.title || d.name || d.subject || '').trim().slice(0, 40) || KIND_WORD[r.kind] || 'an item'; });
+      return String(d.text || d.title || d.name || d.subject || '').trim().slice(0, 40) || KIND_WORD[r.kind] || 'an item'; });
   }
   const pendingKeys = (outbox) => new Set((outbox || []).map((r) => key(r.kind, r.id)));
 

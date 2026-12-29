@@ -31,7 +31,7 @@ const openOutside = (url: string) => Linking.openURL(url).catch(() => {});
 // never the raw intent (a page doesn't get to pick which part of another app opens). Everything else is refused.
 // originWhitelist: every URL reaches allowLoad (the library's default would hand non-web links to Android first)
 const ANY_ORIGIN = ['*'];
-const INLINE = /^(https?:|about:blank|about:srcdoc|data:|blob:)/i;
+const INLINE = /^(https:|about:blank|about:srcdoc|blob:)/i;
 function intentTarget(url: string): string | null {
   const fallback = url.match(/;S\.browser_fallback_url=([^;]+)/)?.[1];
   if (fallback) { try { const u = decodeURIComponent(fallback); if (/^https:\/\//i.test(u)) return u; } catch { /* bad escape */ } }
@@ -112,22 +112,23 @@ export default function Apps() {
   const setRef = useCallback((id: string, r: ComponentRef<typeof WebView> | null) => { refs.current[id] = r; }, []);
   // attendance QR (v3, A6): the scanner runs inside the meeting page (lib/qr-scan.ts) and posts back what it finds
   const [qrOn, setQrOn] = useState<string | null>(null);
-  const stopQr = useCallback(() => { setQrOn((id) => { if (id) refs.current[id]?.injectJavaScript(stopScanScript()); return null; }); dismissToast('qr'); }, []);
+  const qrOnRef = useRef<string | null>(null);
+  const stopQr = useCallback(() => { qrOnRef.current = null; setQrOn((id) => { if (id) refs.current[id]?.injectJavaScript(stopScanScript()); return null; }); dismissToast('qr'); }, []);
   const startQr = (id: string) => {
-    haptic('tap'); setQrOn(id); refs.current[id]?.injectJavaScript(startScanScript());
+    haptic('tap'); qrOnRef.current = id; setQrOn(id); refs.current[id]?.injectJavaScript(startScanScript());
     toast({ id: 'qr', icon: 'qr', text: 'Looking for an attendance QR on screen…', ms: 600000, live: true, action: { label: 'Stop', run: stopQr } });
   };
   const onPageMessage = useCallback((id: string, data: string) => {
+    if (qrOnRef.current !== id) return;
     let m: { wakeupQr?: string; wakeupQrTimeout?: boolean }; try { m = JSON.parse(data); } catch { return; }
-    if (m.wakeupQrTimeout) { setQrOn(null); toast({ icon: 'qr', text: 'No attendance QR found in 10 minutes.' }); return; }
+    if (m.wakeupQrTimeout) { qrOnRef.current = null; setQrOn(null); toast({ icon: 'qr', text: 'No attendance QR found in 10 minutes.' }); return; }
     if (typeof m.wakeupQr !== 'string') return;
-    setQrOn(null); haptic('success');
+    qrOnRef.current = null; setQrOn(null); haptic('success');
     const text = m.wakeupQr; let link: string | null = null;
-    try { const u = new URL(text); if (u.protocol === 'https:' || u.protocol === 'http:') link = u.href; } catch { /* plain text */ }
+    try { const u = new URL(text); if (u.protocol === 'https:') link = u.href; } catch { /* plain text */ }
     toast(link
       ? { id: 'qr', icon: 'qr', text: `Attendance QR: ${new URL(link).hostname}`, ms: 30000, action: { label: 'Open', run: () => { Linking.openURL(link).catch(() => {}); } } }
       : { id: 'qr', icon: 'qr', text: `QR code: ${text.slice(0, 80)}`, ms: 30000 });
-    void id;
   }, []);
   const app = all.find((a) => a.id === focused);
   const base = app ? baseOf(app.id) : null;
@@ -193,7 +194,7 @@ export default function Apps() {
       <Sheet open={more && !!app} onClose={() => setMore(false)} title={app?.name ?? ''}>
         {app ? (
           <View style={{ gap: S(1) }}>
-            {isMeetingUrl(app.url) ? row('qr', 'qr', qrOn === app.id ? 'Stop looking for the attendance QR' : 'Scan for an attendance QR', qrOn === app.id ? c.accentText : undefined) : null}
+            {settings.attendanceEnabled === true && isMeetingUrl(app.url) ? row('qr', 'qr', qrOn === app.id ? 'Stop looking for the attendance QR' : 'Scan for an attendance QR', qrOn === app.id ? c.accentText : undefined) : null}
             {row('back', 'back', 'Go back a page')}
             {!split ? row('tab', 'plus', `New ${app.name} tab`) : null}
             {canSplit ? row('split', 'split', split ? 'Close split screen' : 'Split with another app') : null}
@@ -244,7 +245,7 @@ export default function Apps() {
         </View> : null}
         {app && wide ? <View style={{ flexDirection: 'row', paddingRight: S(1) }}>
           {size !== 'compact' ? <IconButton icon="back" label="Back" onPress={() => refs.current[app.id]?.goBack()} /> : null}
-          {isMeetingUrl(app.url) ? <IconButton icon="qr" label={qrOn === app.id ? 'Stop looking for an attendance QR' : 'Scan for an attendance QR on screen'} color={qrOn === app.id ? c.accentText : undefined} onPress={() => (qrOn === app.id ? stopQr() : startQr(app.id))} /> : null}
+          {settings.attendanceEnabled === true && isMeetingUrl(app.url) ? <IconButton icon="qr" label={qrOn === app.id ? 'Stop looking for an attendance QR' : 'Scan for an attendance QR on screen'} color={qrOn === app.id ? c.accentText : undefined} onPress={() => (qrOn === app.id ? stopQr() : startQr(app.id))} /> : null}
           <IconButton icon="reload" label="Reload" onPress={() => refs.current[app.id]?.reload()} />
           {!split || size !== 'compact' ? <IconButton icon="plus" label={`New ${app.name} tab`} onPress={() => { haptic('tap'); newTab(base!); }} /> : null}
           {canSplit ? <IconButton icon="split" label={split ? 'Close split' : 'Split with another app'} onPress={() => (split ? closeSplit() : setPicker(true))} /> : null}
@@ -439,12 +440,13 @@ const Pane = memo(function Pane({ app: a, desktop, onNav, setRef, onMessage, onT
         onLoadStart={(e) => started(e.nativeEvent.url)}
         onLoadEnd={(e) => {
           const { url } = e.nativeEvent;
+          if (/^https:/.test(url) && !isResetPage(url)) lastUrl.current = url;
           answered.current = true;
           if (resetting.current && isResetPage(url)) { ref.current?.injectJavaScript(CLEAR_WORKERS); return; }
           if (noWorker) ref.current?.injectJavaScript(BLOCK_WORKERS);
-          autoSignIn(a, e.nativeEvent.url, ref.current);
+          autoSignIn(a, url, ref.current);
           // saved sign-ins: typed only on the sign-in pages an account is set up for, in this app (lib/signins.ts)
-          signInScript(e.nativeEvent.url, a.id).then((js) => { if (js) ref.current?.injectJavaScript(js); }).catch(() => {});
+          signInScript(url, a.id).then((js) => { if (js && lastUrl.current === url) ref.current?.injectJavaScript(js); }).catch(() => {});
         }}
         onError={(e) => failed(e.nativeEvent.url, e.nativeEvent.description)}
         onMessage={(e) => {
@@ -461,7 +463,7 @@ const Pane = memo(function Pane({ app: a, desktop, onNav, setRef, onMessage, onT
         originWhitelist={ANY_ORIGIN}
         allowsBackForwardNavigationGestures
         allowsFullscreenVideo
-        mediaCapturePermissionGrantType={a.ai ? 'grant' : 'prompt'}
+        mediaCapturePermissionGrantType="prompt"
         setBuiltInZoomControls={false}
         forceDarkOn={false}
         startInLoadingState

@@ -9,11 +9,13 @@ export type SignInRule = { page: string; click: string; docs?: string | null };
 export type Preset = {
   id: string; name: string; short: string; country: string; hosts: string[];
   lms: { name: string; url: string; color: string; type?: 'moodle'; signIn?: SignInRule } | null;
-  apps: { name: string; url: string; color: string }[]; microsoft: boolean; term: string;
+  apps: { name: string; url: string; color: string }[]; microsoft: boolean; suite?: 'microsoft' | 'google' | 'custom'; defaultApps?: string[]; term: string;
   timetable?: import('./shared').OcrHints; // hints for reading a timetable screenshot (v4, 8d)
 };
+export type CatalogApp = { name: string; url: string; color: string; cat: 'suite' | 'study' | 'ai'; ai?: boolean; mic?: boolean };
 export const P: {
   MMU: Preset; OTHER: string; BUILT_IN: Preset[]; DEFAULT_ID: string;
+  GOOGLE_APPS: WebApp[]; STUDENT_CATALOG: CatalogApp[];
   cleanPreset: (raw: unknown) => Preset | null;
   presetFor: (id?: string, saved?: unknown) => Preset;
   cleanChoice: (id?: unknown, saved?: unknown) => { university: string; universityPreset: Preset | null };
@@ -43,7 +45,9 @@ export function usePresets() {
       .catch(() => { if (live) setSt((x) => ({ ...x, loading: false, error: 'Couldn’t load more universities. Check your connection.' })); });
     return () => { live = false; };
   }, []);
-  const all = [P.MMU, ...st.list, ...P.BUILT_IN.filter((b) => b.id === P.OTHER)];
+  const builtInUnis = P.BUILT_IN.filter((b) => b.id !== P.OTHER);
+  const seen = new Set(builtInUnis.map((b) => b.id));
+  const all = [...builtInUnis, ...st.list.filter((c) => !seen.has(c.id)), ...P.BUILT_IN.filter((b) => b.id === P.OTHER)];
   return { ...st, all };
 }
 export const presetLabel = (p: Preset) => (p.short && p.short !== p.name ? `${p.name} (${p.short})` : p.name);

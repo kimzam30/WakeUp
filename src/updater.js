@@ -35,7 +35,8 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
   let st = { phase: ['installed', 'appimage', 'package', 'win-nsis'].includes(mode) ? 'idle' : 'unsupported', mode, pkg, current, latest: null, notes: '', page: null, progress: 0, error: null, checkedAt: null };
   let release = null; let etag = null; let cached = null; let busy = null; let timer = null; let abort = null;
   const set = (patch) => { st = { ...st, ...patch }; onState(st); };
-  const temp = path.join(app.getPath('temp'), 'wakeup-update');
+  const temp = path.join(app.getPath('userData'), 'update-staging');
+  const readyDir = path.join(app.getPath('userData'), 'update-ready');
 
   // a previous update leaves the old version beside the new one until the next start
   if (mode === 'installed') fs.rm(`${LIB}.old`, { recursive: true, force: true }, () => {});
@@ -80,15 +81,31 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
     const r = await net.fetch(url, { signal: abort.signal });
     if (!r.ok || !r.body) throw new Error(`The download didn’t work (error ${r.status}). Try again later.`);
     const total = Number(r.headers.get('content-length')) || size || 0;
-    const hash = crypto.createHash('sha256'); const out = fs.createWriteStream(dest);
+    const hash = crypto.createHash('sha256'); const out = fs.createWriteStream(dest, { mode: 0o600 });
+    let outErr = null;
+    out.on('error', (e) => { outErr = e; });
     let got = 0; let last = 0;
     try {
       for await (const chunk of r.body) {
+        if (outErr) throw outErr;
         hash.update(chunk); got += chunk.length;
-        if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
+        if (!out.write(chunk)) {
+          await new Promise((res, rej) => {
+            const onErr = (e) => { out.off('drain', onDrain); rej(e); };
+            const onDrain = () => { out.off('error', onErr); res(); };
+            out.once('drain', onDrain); out.once('error', onErr);
+          });
+        }
         if (total && Date.now() - last > 250) { last = Date.now(); set({ progress: got / total }); }
       }
-    } finally { await new Promise((res) => out.end(res)); }
+      if (outErr) throw outErr;
+    } finally {
+      await new Promise((res) => {
+        if (out.destroyed) return res();
+        out.once('error', () => res());
+        out.end(res);
+      });
+    }
     return hash.digest('hex');
   }
   const run = (cmd, args) => new Promise((res, rej) => execFile(cmd, args, (e, _o, se) => (e ? rej(new Error(String(se || e.message).trim().slice(0, 200))) : res())));
@@ -100,19 +117,21 @@ function createUpdater({ app, net, log, getSettings, onState, lib: LIB = DEFAULT
       const rel = release;
       try {
         set({ phase: 'downloading', progress: 0, error: null });
-        await fsp.rm(temp, { recursive: true, force: true }); await fsp.mkdir(temp, { recursive: true });
+        await fsp.rm(temp, { recursive: true, force: true }); await fsp.mkdir(temp, { recursive: true, mode: 0o700 });
         const sumsRes = await net.fetch(rel.sumsUrl, { signal: abort.signal });
         if (!sumsRes.ok) throw new Error(`Couldn’t download the update’s safety check (error ${sumsRes.status}). Try again later.`);
         const sumsText = await sumsRes.text();
         await checkSignature(sumsText, rel);
-        const want = U.parseSums(sumsText)[rel.name];
+        const safeName = path.basename(rel.name);
+        if (safeName !== rel.name) throw new Error('This update can’t be checked for safety, so it wasn’t installed.');
+        const want = U.parseSums(sumsText)[safeName];
         if (!want) throw new Error('This update can’t be checked for safety, so it wasn’t installed.');
-        const file = path.join(temp, rel.name);
+        const file = path.join(temp, safeName);
         const got = await download(rel.url, file, rel.size);
         if (got !== want) throw new Error('The download was damaged, so it wasn’t installed. Try again.');
         set({ phase: 'installing', progress: 1 });
         if (mode === 'installed') await swapInstall(file);
-        else if (mode === 'win-nsis') { installer = path.join(app.getPath('temp'), `wakeup-${rel.name}`); await fsp.rm(installer, { force: true }); await fsp.rename(file, installer); }
+        else if (mode === 'win-nsis') { await fsp.mkdir(readyDir, { recursive: true, mode: 0o700 }); installer = path.join(readyDir, `wakeup-${safeName}`); await fsp.rm(installer, { force: true }); await fsp.rename(file, installer); }
         else await swapAppImage(file);
         log('update installed', current, '->', rel.version);
         set({ phase: 'ready' });

@@ -25,9 +25,10 @@ function attChooser(o, full = false) {
   return `<div class="att-pick" role="group" aria-label="Were you there?">${list.map((s) => `<button type="button" class="btn small att-${s}" data-act="att-mark" data-s="${s}" ${attData(o)} aria-pressed="${cur === s}">${btnSvg(ATT_ICON[s])}${label[s]}</button>`).join('')}${full && cur ? `<button type="button" class="btn small ghost" data-act="att-mark" data-s="" ${attData(o)}>Clear</button>` : ''}</div>`;
 }
 
+const attEnabled = () => (typeof SET === 'undefined' ? true : SET.attendanceEnabled === true);
 // the small mark on a past class in the week grid
 function attBadge(o, now = Date.now()) {
-  if (!o.live || !Attendance.isOver(o, now)) return '';
+  if (!attEnabled() || !o.live || !Attendance.isOver(o, now)) return '';
   const m = Attendance.markFor(PL, o.ref, o.date)?.status;
   if (!m && !Attendance.settingsOf(o.cls).ask) return '';
   return `<span class="b-att ${m || 'none'}" title="${esc(attWord(m))}">${m ? btnSvg(ATT_ICON[m]) : ''}</span>`;
@@ -35,6 +36,7 @@ function attBadge(o, now = Date.now()) {
 
 // The class page's Attendance section. `ui`: { all: show every meeting, edit: the meeting being changed, set: settings open }
 function attSectionHtml(c, ui = {}) {
+  if (!attEnabled()) return '';
   const s = Attendance.stats(PL, c.id);
   const past = [...s.past].reverse();
   const shown = ui.all ? past : past.slice(0, 4);
@@ -60,6 +62,7 @@ function attSectionHtml(c, ui = {}) {
 
 // Today: the warning (0 left or below the rule) and "X just ended, were you there?"
 function attTodayHtml() {
+  if (!attEnabled()) return '';
   const today = Planner.today(); const now = Date.now();
   const warn = Attendance.warnings(PL, today, now).map(({ cls, s }) => `<div class="att-warn ${s.tone}" role="status">${btnSvg('warn')}<div><b>${esc(s.left < 0 ? `You’re below ${s.rule}% in ${classLabel(cls)}` : `Careful: you can miss 0 more ${classLabel(cls)} classes`)}</b><span>${esc(`${s.missed} missed of ${s.total}, rule ${s.rule}%.`)}</span></div></div>`);
   const ask = Attendance.toAsk(PL, today, now).map((o) => `<div class="att-ask" data-c="${esc(o.cls.color)}"><span class="bar"></span><div class="grow"><b>${esc(classLabel(o.cls))} just ended</b><span class="muted">Were you there? · ${fmtTime(o.start)} – ${fmtTime(o.end)}</span></div>${attChooser(o)}</div>`);

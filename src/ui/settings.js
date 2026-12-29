@@ -128,11 +128,11 @@ function signinForm() {
   const chip = (id, name) => `<button type="button" role="checkbox" data-act="signin-app" data-app="${esc(id)}" aria-checked="${on(id)}">${esc(name)}</button>`;
   return `<form class="signin-form" data-form="signin" autocomplete="off" data-id="${a ? esc(a.id) : ''}">
     <div class="set-title">${a ? `Edit ${esc(a.label)}` : 'Add an account'}</div>
-    <div class="signin-fields"><input class="text-in" name="label" maxlength="40" placeholder="Name, for example MMU or Work" aria-label="Name" value="${a ? esc(a.label) : ''}" autocomplete="off"></div>
-    <div class="signin-fields"><input class="text-in" name="email" type="email" maxlength="254" placeholder="you@student.mmu.edu.my" aria-label="Email" autocomplete="off" value="${a ? esc(a.email) : ''}"><input class="text-in" name="password" type="password" maxlength="256" placeholder="${a?.hasPassword ? 'Password (leave empty to keep it)' : 'Password'}" aria-label="Password" autocomplete="new-password"></div>
+    <div class="signin-fields"><input class="text-in" name="label" maxlength="40" placeholder="Name, for example University or Work" aria-label="Name" value="${a ? esc(a.label) : ''}" autocomplete="off"></div>
+    <div class="signin-fields"><input class="text-in" name="email" type="email" maxlength="254" placeholder="you@student.university.edu.my" aria-label="Email" autocomplete="off" value="${a ? esc(a.email) : ''}"><input class="text-in" name="password" type="password" maxlength="256" placeholder="${a?.hasPassword ? 'Password (leave empty to keep it)' : 'Password'}" aria-label="Password" autocomplete="new-password"></div>
     <div class="set-desc">Use it for</div>
     <div class="chips" role="group" aria-label="Use it for">${chip('all', 'All apps')}${signinApps().map((s) => chip(s.id, s.name)).join('')}</div>
-    <div class="set-desc">Other sign-in pages (optional). For a university’s own login page, type its address, for example adfs.mmu.edu.my. Microsoft’s are always included.</div>
+    <div class="set-desc">Other sign-in pages (optional). For a university’s own login page, type its address, for example sso.example.edu.my. Microsoft’s are always included.</div>
     <div class="signin-fields"><input class="text-in" name="hosts" maxlength="300" placeholder="adfs.example.edu.my" aria-label="Other sign-in pages" value="${a ? esc(a.hosts.join(', ')) : ''}" autocomplete="off"></div>
     ${signinMsg ? `<div class="set-desc err" role="alert">${esc(signinMsg)}</div>` : ''}
     <div class="actions left"><button class="btn small primary" type="submit">Save</button><button class="btn small" type="button" data-act="signin-cancel">Cancel</button></div></form>`;
@@ -177,11 +177,11 @@ function suggestForm() {
 function universityGroup() {
   if (!UNIS) { hub.presets?.('list').then((r) => { UNIS = r; if (setTab === 'apps') renderSettings(); }); }
   const list = UNIS ? allPresets() : [];
-  const cur = list.find((p) => p.id === SET.university) || SET.universityPreset || { id: SET.university, name: SET.university === 'other' ? 'Another university' : 'Multimedia University (MMU)' };
+  const cur = list.find((p) => p.id === SET.university) || SET.universityPreset || { id: SET.university, name: SET.university === 'other' ? 'Any university (Custom)' : 'Your university' };
   if (!list.some((p) => p.id === cur.id)) list.unshift(cur);
   const lms = APPS.find((x) => x.id === 'ebwise');
-  const desc = SET.university === 'other' ? 'Outlook, Teams and your timetable, without a learning site. Add your university’s sites below under Add your own.'
-    : `Adds ${esc(lms?.name || 'its learning site')} to your apps and keeps the university’s own pages inside WakeUp.`;
+  const desc = SET.university === 'other' ? 'Blank workspace with Timetable and Tasks. Add any university portal, Google Classroom, Outlook, or Teams below.'
+    : `Sets up ${esc(lms?.name || 'your learning site')} and your university’s suite, keeping its pages inside WakeUp.`;
   return group('Your university',
     row('University', `${desc}${UNIS?.error ? ` <span class="bad-text">${esc(UNIS.error)}</span>` : ''}`,
       `<select data-k="university" aria-label="Your university">${list.map((p) => `<option value="${esc(p.id)}"${p.id === cur.id ? ' selected' : ''}>${esc(presetLabel(p))}</option>`).join('')}</select>`)
@@ -213,7 +213,7 @@ function sectionHtml(tab) {
       }
       return `<div class="app-row${s.hidden ? ' off' : ''}" data-id="${esc(s.id)}">
         <span class="app-ico">${glyph(s)}</span>
-        <div class="app-name"><span>${esc(s.name)}</span>${s.custom ? `<small>${s.ai ? 'AI · ' : ''}${esc(new URL(s.url).host)}${s.own ? ' · own sign-in' : ' · Microsoft 365 sign-in'}${s.mic ? ' · microphone' : ''}${s.external ? ' · opens in your browser' : ''}</small>` : s.kind === 'local' ? '<small>Built into WakeUp · works offline</small>' : ''}</div>
+        <div class="app-name"><span>${esc(s.name)}</span>${s.custom ? `<small>${s.ai ? 'AI · ' : ''}${esc((() => { try { return new URL(s.url).host; } catch { return s.url || ''; } })())}${s.own ? ' · own sign-in' : ' · Microsoft 365 sign-in'}${s.mic ? ' · microphone' : ''}${s.external ? ' · opens in your browser' : ''}</small>` : s.kind === 'local' ? '<small>Built into WakeUp · works offline</small>' : ''}</div>
         ${sw(`show:${s.id}`, !s.hidden, `Show ${s.name}`, !s.hidden && SV.length === 1)}
         ${s.kind === 'local' ? '<span></span>' : sw(`bg:${s.id}`, s.keepAlive, `Keep ${s.name} running`)}
         ${s.id === 'tasks' ? '<span></span>' : sw(`notify:${s.id}`, SET.notify[s.id] !== false, s.id === 'timetable' ? 'Class reminders' : `${s.name} notifications`)}
@@ -245,11 +245,14 @@ function sectionHtml(tab) {
       <section class="set-group"><h2>Add your own</h2><p class="set-lead">Any website that works in a browser: Notion, your university portal, a class forum…</p><div class="set-card pad">${form}</div></section>`;
   }
   if (tab === 'timetable') {
-    return group('Reminders',
-      row('Remind me before each class', 'A notification with the venue, or a Join button for online classes. Cancelled classes are skipped.',
-        sel('reminders', S.reminders, [[0, 'Off'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before']], 'Class reminders')))
+    return group('Notifications & attendance',
+      row('All WakeUp notifications', 'Master switch for class reminders, evening notes, focus timer, and downloads.', sw('notificationsEnabled', S.notificationsEnabled !== false, 'All WakeUp notifications'))
+      + row('Remind me before each class', 'A notification with the venue, or a Join button for online classes. Cancelled classes are skipped.',
+        sel('reminders', S.reminders, [[0, 'Off'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before']], 'Class reminders'))
+      + row('Focus timer alerts', 'Notify when a focus or break block finishes while WakeUp is in the background.', sw('notifyFocus', S.notifyFocus !== false, 'Focus timer alerts'))
+      + row('Track class attendance', 'Ask Yes, Late or Missed after each class and track your 80% rule. Turn off to hide all attendance prompts and warnings.', sw('attendanceEnabled', S.attendanceEnabled === true, 'Track class attendance')))
       + group('Calendar',
-        row('Show classes as', S.classLabel === 'name' ? 'Subject name only, e.g. “Mini IT Project”.' : S.classLabel === 'both' ? 'Code and name, e.g. “CSP1123 · Mini IT Project”.' : 'Subject code only, e.g. “CSP1123”. Classes without a code show their name.',
+        row('Show classes as', S.classLabel === 'name' ? 'Subject name only, e.g. “Data Structures”.' : S.classLabel === 'both' ? 'Code and name, e.g. “CS204 · Data Structures”.' : 'Subject code only, e.g. “CS204”. Classes without a code show their name.',
           seg('classLabel', S.classLabel, [['code', 'Code'], ['name', 'Name'], ['both', 'Both']], 'Show classes as'))
         + row('Weeks start on', '', seg('weekStart', S.weekStart, [[1, 'Monday'], [0, 'Sunday']], 'Weeks start on')))
       + group('Backup and sharing',
@@ -363,9 +366,8 @@ function renderSettings() {
         e.preventDefault(); const f = e.target;
         const picked = [...f.querySelectorAll('[data-act="signin-app"][aria-checked="true"]')].map((b) => b.dataset.app);
         hub.signIns('save', { id: f.dataset.id || undefined, label: f.label.value, email: f.email.value, password: f.password.value, hosts: f.hosts.value, apps: picked.includes('all') || !picked.length ? 'all' : picked })
-          .then((r) => { SIGNIN = r; signinMsg = ''; signinEdit = null; showNotice({ kind: 'success', title: 'Sign-in saved', detail: 'Encrypted on this computer.' }); })
-          .catch((err) => { signinMsg = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); })
-          .finally(() => { f.password.value = ''; renderSettings(); });
+          .then((r) => { SIGNIN = r; signinMsg = ''; signinEdit = null; f.password.value = ''; renderSettings(); showNotice({ kind: 'success', title: 'Sign-in saved', detail: 'Encrypted on this computer.' }); })
+          .catch((err) => { signinMsg = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); f.password.value = ''; const errEl = $('.form-error', f); if (errEl) errEl.textContent = signinMsg; else renderSettings(); });
       } else if (e.target.dataset.form === 'suggest') sendSuggestion(e);
       else if (e.target.dataset.form?.startsWith('x-')) extrasSubmit(e);
       else onAppSubmit(e);

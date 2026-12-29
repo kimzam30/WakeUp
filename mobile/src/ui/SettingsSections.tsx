@@ -102,8 +102,16 @@ function NotifyCard() {
         <View style={{ padding: S(3), paddingTop: 0 }}><Button kind="primary" label={perm === 'denied' ? 'Open settings' : 'Allow notifications'} onPress={perm === 'denied' ? openSystemSettings : ask} /></View>
         <Divider />
       </> : null}
+      <SetRow title="All WakeUp notifications" desc="Master switch for class reminders, evening notes, tasks, and attendance alerts." stack={!wide}>
+        <Switch label="All WakeUp notifications" value={s.notificationsEnabled !== false} onChange={(notificationsEnabled) => { setSettings({ notificationsEnabled }); if (notificationsEnabled && perm !== 'granted') ask(); }} />
+      </SetRow>
+      <Divider />
+      <SetRow title="Track class attendance" desc="Ask after each class and track your 80% rule. Turn off to hide all attendance prompts and warnings." stack={!wide}>
+        <Switch label="Track class attendance" value={s.attendanceEnabled === true} onChange={(attendanceEnabled) => setSettings({ attendanceEnabled })} />
+      </SetRow>
+      <Divider />
       <SetRow title="Before each class" desc="A heads-up with the time and venue. Cancelled classes are skipped." stack={!wide}>
-        <Segmented label="Class reminders" value={s.notify.timetable === false ? 0 : s.reminders} onChange={(reminders) => { setSettings(reminders ? { reminders, notify: { ...s.notify, timetable: true } } : { reminders }); if (reminders && perm !== 'granted') ask(); }} options={[[0, 'Off'], [5, '5 min'], [10, '10 min'], [15, '15 min']]} />
+        <Segmented label="Class reminders" value={s.notify.timetable === false ? 0 : s.reminders} onChange={(reminders) => { setSettings({ reminders, notify: { ...s.notify, timetable: !!reminders } }); if (reminders && perm !== 'granted') ask(); }} options={[[0, 'Off'], [5, '5 min'], [10, '10 min'], [15, '15 min']]} />
       </SetRow>
       <Divider />
       <SetRow title="Tasks due today" desc={s.taskReminder && s.notify.tasks !== false ? `One reminder at ${fmtTime(s.taskReminder)} on days something is due.` : 'Off'} stack={!wide}>

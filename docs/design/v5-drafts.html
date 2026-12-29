@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WakeUp v3.0.0 UI/UX Design Drafts</title>
+<style>
+  :root {
+    --bg: #ffffff; --side: #f6f7f9; --raised: #ffffff; --sunken: #f3f4f6;
+    --hover: #eef0f3; --active: #e5e7eb; --line: #e6e8eb; --line-strong: #d4d7dc;
+    --text: #111318; --muted: #5f6570; --faint: #8b919b;
+    --accent: #2b63d9; --accent-text: #1f4fb8; --accent-ink: #ffffff; --accent-soft: #eaf0fc;
+    --good: #1d6b45; --good-bg: #e3f2ea; --bad: #b42318; --bad-bg: #fdebe9;
+    --warn: #8a5300; --warn-bg: #fdf1dc; --violet: #6a3fb5; --violet-bg: #f1ecfa;
+    --glass: rgba(255, 255, 255, 0.82); --glass-line: rgba(0, 0, 0, 0.08);
+    --shadow: 0 0 0 1px var(--line-strong), 0 8px 28px rgba(15, 15, 15, 0.09);
+    --r: 12px; --r-lg: 18px;
+    --font: "Inter", system-ui, -apple-system, sans-serif;
+  }
+  [data-theme="dark"] {
+    --bg: #000000; --side: #0c0d0f; --raised: #141518; --sunken: #17181b;
+    --hover: #1f2125; --active: #26282d; --line: #222428; --line-strong: #33363b;
+    --text: #eceef1; --muted: #a1a6ae; --faint: #737881;
+    --accent: #2b63d9; --accent-text: #7fa6f5; --accent-soft: #16213a;
+    --good: #7dd3a8; --good-bg: #1c3328; --bad: #f59a92; --bad-bg: #3a1e1c;
+    --warn: #e9b860; --warn-bg: #352a17; --violet: #c2a4f5; --violet-bg: #2a2140;
+    --glass: rgba(26, 28, 32, 0.82); --glass-line: rgba(255, 255, 255, 0.10);
+    --shadow: 0 0 0 1px var(--line-strong), 0 12px 32px rgba(0, 0, 0, 0.65);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 var(--font); background: var(--side); color: var(--text); -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .topbar {
+    position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 18px; background: var(--glass); backdrop-filter: blur(16px); border-bottom: 1px solid var(--line);
+  }
+  .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; margin-right: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+  .tab {
+    border: 1px solid transparent; background: transparent; padding: 6px 11px; border-radius: 9px;
+    color: var(--muted); font-weight: 500; font-size: 13px; transition: background 0.15s;
+  }
+  .tab:hover { background: var(--hover); color: var(--text); }
+  .tab.active { background: var(--accent-soft); color: var(--accent-text); border-color: var(--line); font-weight: 600; }
+  .btn {
+    border: 1px solid var(--line-strong); background: var(--raised); padding: 7px 12px; border-radius: 10px;
+    font-weight: 500; font-size: 13px; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .btn.ghost:hover { background: var(--hover); }
+  .btn.sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+  .main { max-width: 1240px; margin: 0 auto; padding: 20px 18px 48px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .sec-head { margin-bottom: 16px; }
+  .sec-head h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: -0.02em; }
+  .sec-head p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; align-items: start; }
+  .card { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px; }
+  .card h2 { margin: 0 0 6px; font-size: 15px; font-weight: 650; }
+  .card h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--sunken); color: var(--muted); }
+  .pill.accent { background: var(--accent-soft); color: var(--accent-text); }
+  .pill.good { background: var(--good-bg); color: var(--good); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.violet { background: var(--violet-bg); color: var(--violet); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .switch {
+    width: 42px; height: 24px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--sunken);
+    position: relative; transition: background 0.15s; flex-shrink: 0; padding: 0;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--raised); box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: transform 0.15s;
+  }
+  .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); }
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .field input, .field select {
+    padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg);
+  }
+  .seg { display: inline-flex; background: var(--sunken); padding: 3px; border-radius: 10px; border: 1px solid var(--line); gap: 2px; }
+  .seg button { border: 0; background: transparent; padding: 5px 10px; border-radius: 8px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+  .seg button.active { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.08); font-weight: 600; }
+
+  /* 1. Onboarding */
+  .uni-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+  .uni-chip {
+    text-align: left; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .uni-chip:hover { border-color: var(--line-strong); background: var(--hover); }
+  .uni-chip.active { border-color: var(--accent); background: var(--accent-soft); }
+  .uni-chip b { font-size: 13px; }
+  .uni-chip span { font-size: 11.5px; color: var(--muted); }
+  .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin-top: 10px; }
+  .app-card {
+    padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
+    display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; text-align: left;
+  }
+  .app-card.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+  .sq { width: 24px; height: 24px; border-radius: 7px; display: inline-grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+
+  /* 3. Desktop Shell & Volume */
+  .shell-frame {
+    display: grid; grid-template-columns: 205px 1fr; border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+    overflow: hidden; background: var(--side); min-height: 490px;
+  }
+  .sidebar { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 4px; background: var(--side); }
+  .nav-item {
+    display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 10px; border: 0; background: transparent;
+    text-align: left; font-size: 13px; font-weight: 500; color: var(--muted);
+  }
+  .nav-item.active { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
+  .badge { margin-left: auto; font-size: 11px; font-weight: 700; background: var(--accent); color: #fff; padding: 1px 6px; border-radius: 999px; }
+  .stage { padding: 10px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; }
+  .pane { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .pane-bar {
+    height: 42px; padding: 0 10px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; background: var(--raised);
+  }
+  .pane-title { font-weight: 600; font-size: 13px; flex: 1; display: flex; align-items: center; gap: 7px; }
+  .vol-pop {
+    position: absolute; top: 46px; right: 12px; width: 250px; background: var(--glass); backdrop-filter: blur(18px);
+    border: 1px solid var(--line-strong); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); z-index: 10;
+  }
+  .vol-pop input[type="range"] { width: 100%; accent-color: var(--accent); margin: 8px 0; }
+  .vol-pop.boost input[type="range"] { accent-color: #d97706; }
+  .timeline { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .tl-item { display: grid; grid-template-columns: 54px 12px 1fr; gap: 8px; align-items: start; }
+  .tl-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; }
+  .tl-card { padding: 9px 11px; border-radius: 11px; border: 1px solid var(--line); background: var(--raised); }
+
+  /* 5. Mobile Phone Frame */
+  .phone-wrap { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .phone {
+    width: 390px; max-width: 100%; min-height: 700px; background: var(--bg); border: 2px solid var(--line-strong);
+    border-radius: 34px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow); position: relative;
+  }
+  .phone-top { padding: 14px 16px 10px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+  .phone-body { flex: 1; overflow-y: auto; padding: 12px; }
+  .week-grid { display: grid; grid-template-columns: 36px repeat(5, 1fr); gap: 4px; }
+  .week-grid.wide-cols { grid-template-columns: 36px repeat(5, 118px); overflow-x: auto; }
+  .w-head { text-align: center; font-size: 11px; font-weight: 600; color: var(--muted); padding-bottom: 6px; }
+  .w-cell { min-height: 76px; border-top: 1px solid var(--line); position: relative; padding: 2px; }
+  .w-block {
+    border-radius: 9px; padding: 5px 6px; font-size: 11px; line-height: 1.25; border-left: 3px solid;
+    background: var(--accent-soft); border-color: var(--accent); color: var(--text); overflow: hidden;
+  }
+  .w-block .code { font-weight: 700; display: block; }
+  .w-block .name { color: var(--muted); font-size: 10.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .w-block.violet { background: var(--violet-bg); border-color: var(--violet); }
+  .w-block.good { background: var(--good-bg); border-color: var(--good); }
+  .w-block.warn { background: var(--warn-bg); border-color: var(--warn); }
+
+  /* Month expandable */
+  .m-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .m-day {
+    border: 1px solid var(--line); border-radius: 9px; padding: 4px; display: flex; flex-direction: column; gap: 3px;
+    background: var(--bg); overflow: hidden; cursor: pointer; transition: border-color 0.15s;
+  }
+  .m-day.sel { border-color: var(--accent); background: var(--accent-soft); }
+  .m-day .num { font-size: 11px; font-weight: 650; }
+  .m-dots { display: flex; gap: 3px; flex-wrap: wrap; }
+  .m-dots span { width: 6px; height: 6px; border-radius: 50%; }
+  .m-chip { font-size: 8.5px; line-height: 1.15; padding: 2px 3px; border-radius: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; word-break: break-word; }
+  .drag-handle {
+    margin: 8px auto 6px; width: 100%; padding: 6px; border-radius: 10px; border: 1px dashed var(--line-strong);
+    background: var(--sunken); text-align: center; font-size: 11.5px; color: var(--muted); cursor: ns-resize; user-select: none;
+  }
+  .drag-pill { width: 42px; height: 4px; border-radius: 99px; background: var(--faint); margin: 0 auto 4px; }
+  .float-bar {
+    margin: 10px 14px 14px; padding: 6px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(16px);
+    border: 1px solid var(--line-strong); display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  }
+  .float-bar button { border: 0; background: transparent; padding: 8px 4px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .float-bar button.active { background: var(--accent); color: #fff; }
+
+  /* 6. Swipe demo */
+  .swipe-stage { overflow: hidden; border-radius: 16px; border: 1px solid var(--line); background: var(--sunken); }
+  .swipe-track { display: flex; transition: transform 0.28s cubic-bezier(.2,.8,.2,1); }
+  .swipe-page { min-width: 100%; padding: 16px; min-height: 360px; background: var(--bg); }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="dot"></span>WakeUp v3.0.0 Drafts</div>
+  <nav class="tabs" id="mainTabs" role="tablist">
+    <button class="tab active" data-tab="p1">1. Universal Onboarding</button>
+    <button class="tab" data-tab="p2">2. Class Card &amp; Any-Day Events</button>
+    <button class="tab" data-tab="p3">3. Desktop Shell &amp; 200% Volume</button>
+    <button class="tab" data-tab="p4">4. Notifications &amp; Attendance</button>
+    <button class="tab" data-tab="p5">5. Mobile Week &amp; Month</button>
+    <button class="tab" data-tab="p6">6. Swipeable Tabs</button>
+  </nav>
+  <button class="btn sm" id="themeBtn">Dark mode</button>
+</header>
+
+<main class="main">
+  <!-- TAB 1: UNIVERSAL ONBOARDING -->
+  <section class="panel active" id="p1">
+    <div class="sec-head">
+      <h1>1. Universal Onboarding (Decoupled from MMU)</h1>
+      <p>Pick any Malaysian university template or start blank. Suite switches automatically (Google Workspace vs Microsoft 365). Attendance tracking is asked here and OFF by default.</p>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Step 1: Pick your university or start blank</h3>
+        <div class="uni-grid" id="uniGrid"></div>
+        <div style="margin-top:16px">
+          <h3>Step 2: Optional Attendance Tracking</h3>
+          <div class="row">
+            <div>
+              <b>Track class attendance</b>
+              <div class="small muted">Ask Yes / Late / Missed after each class and track your 80% rule. Off by default.</div>
+            </div>
+            <button class="switch" id="obAttend" role="switch" aria-checked="false" aria-label="Track class attendance"></button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+          <h2 id="obPreviewTitle">Universiti Malaya (UM)</h2>
+          <span class="pill accent" id="obSuitePill">Google Workspace</span>
+        </div>
+        <p class="small muted" id="obPreviewSub" style="margin:0 0 12px">LMS: SPeCTRUM (spectrum.um.edu.my) · Tap any app below to add or remove it.</p>
+        <h3>Your Workspace Apps</h3>
+        <div class="app-grid" id="obApps"></div>
+        <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center">
+          <span class="small muted" id="obSummary">4 apps selected · Attendance OFF</span>
+          <button class="btn primary">Continue to WakeUp</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: CLASS CARD & ANY-DAY EVENTS -->
+  <section class="panel" id="p2">
+    <div class="sec-head">
+      <h1>2. Simplified Class Card &amp; Any-Day Quiz / Test / Event Sheet</h1>
+      <p>Replaced the 7-section scrolling class form and 3 overlapping sheets with a clean 3-tab Class Drawer, and unlocked Quizzes, Tests, Exams, and Replacements on ANY date.</p>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <h2>Tabbed Class Drawer (Replaces 3 Sheets)</h2>
+          <span class="pill accent">CS204</span>
+        </div>
+        <div class="seg" id="clsTabs" style="margin-bottom:14px">
+          <button class="active" data-ct="details">Details</button>
+          <button data-ct="schedule">Weekly Schedule (2)</button>
+          <button data-ct="more">Attendance &amp; Notes</button>
+        </div>
+        <div id="clsBody"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <h2>Add to Timetable (Any Date, Editable)</h2>
+          <span class="pill good">Renders on Week Grid</span>
+        </div>
+        <div class="seg" id="evTypes" style="margin-bottom:14px">
+          <button class="active" data-et="test">Quiz / Test</button>
+          <button data-et="replacement">Replacement</button>
+          <button data-et="exam">Exam</button>
+          <button data-et="event">Event</button>
+        </div>
+        <div class="field">
+          <label>Title</label>
+          <input id="evTitle" value="Midterm Quiz 1 (Algorithms)">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="field">
+            <label>Class (Optional, not locked to lecture day)</label>
+            <select>
+              <option>CS204 · Data Structures</option>
+              <option>SE301 · Software Engineering</option>
+              <option>No class (standalone)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Date (Any day)</label>
+            <input type="date" value="2026-03-14">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:10px">
+          <div class="field"><label>Start</label><input type="time" value="14:00"></div>
+          <div class="field"><label>End</label><input type="time" value="15:30"></div>
+          <div class="field"><label>Venue or Link</label><input value="DK2 / Online link"></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+          <button class="btn">Cancel</button>
+          <button class="btn primary" id="evSaveBtn">Save to Timetable</button>
+        </div>
+        <p class="small muted" id="evNote" style="margin:10px 0 0">Editable in-place after saving. Shows directly as a timed block in Week view and as a chip in Month view.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: DESKTOP SHELL & 0-200% VOLUME SLIDER -->
+  <section class="panel" id="p3">
+    <div class="sec-head">
+      <h1>3. Decluttered Desktop Shell, Calm Today &amp; 0-200% Volume Slider</h1>
+      <p>Pane headers trimmed from 11 icons to 4 core controls + overflow menu. Live speaker pill in Teams/video panes opens a 0% to 200% gain-boost slider.</p>
+    </div>
+    <div class="shell-frame">
+      <aside class="sidebar">
+        <div style="font-weight:700;padding:4px 8px 10px;font-size:14px">WakeUp</div>
+        <button class="nav-item active">Today</button>
+        <button class="nav-item">Timetable</button>
+        <button class="nav-item">Tasks <span class="badge">3</span></button>
+        <div class="small muted" style="padding:10px 8px 4px;font-weight:600">APPS</div>
+        <button class="nav-item"><span class="sq" style="background:#5b5fc7">T</span>Teams <span class="pill good" style="margin-left:auto;font-size:10px">Audio</span></button>
+        <button class="nav-item"><span class="sq" style="background:#0078d4">O</span>Outlook <span class="badge">5</span></button>
+        <button class="nav-item"><span class="sq" style="background:#e8590c">L</span>SPeCTRUM</button>
+        <div style="margin-top:auto;border-top:1px solid var(--line);padding-top:8px;display:flex;gap:6px">
+          <button class="btn sm" style="flex:1">Search</button>
+          <button class="btn sm">Settings</button>
+        </div>
+      </aside>
+      <div class="stage">
+        <div class="pane">
+          <div class="pane-bar">
+            <div class="pane-title"><span class="sq" style="background:#5b5fc7;width:20px;height:20px;font-size:10px">T</span>Teams · Algorithm Lecture</div>
+            <button class="btn sm" id="volBtn" style="border-color:var(--accent);color:var(--accent-text)">Vol 140%</button>
+            <button class="btn sm ghost" title="Split">Split</button>
+            <button class="btn sm ghost" title="More actions">···</button>
+            <button class="btn sm ghost" title="Close">✕</button>
+          </div>
+          <div class="vol-pop boost" id="volPop">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <b style="font-size:13px">Teams Audio Volume</b>
+              <span class="pill warn" id="volBadge">140% Boost</span>
+            </div>
+            <input type="range" id="volSlider" min="0" max="200" value="140">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)">
+              <button class="btn sm ghost" data-v="0">Mute (0%)</button>
+              <button class="btn sm ghost" data-v="100">Normal (100%)</button>
+              <button class="btn sm ghost" data-v="200">Max (200%)</button>
+            </div>
+            <div class="small muted" style="margin-top:6px">Saved per app. Above 100% uses Web Audio gain boost for quiet meetings.</div>
+          </div>
+          <div style="flex:1;display:grid;place-items:center;padding:24px;text-align:center;color:var(--muted)">
+            <div>
+              <div style="font-weight:650;color:var(--text);margin-bottom:4px">Live Teams Meeting / Video Stream</div>
+              <div class="small">Header reduced from 11 buttons to 4 (Volume, Split, ··· overflow, Close).<br>Web notifications respect Focus DND and clicking jumps right here.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pane">
+          <div class="pane-bar">
+            <div class="pane-title">Today · Calm Timeline</div>
+            <span class="pill accent">Week 6</span>
+          </div>
+          <div class="timeline">
+            <div class="tl-card" style="border-color:var(--accent);background:var(--accent-soft)">
+              <div class="small" style="color:var(--accent-text);font-weight:700">ON NOW · ENDS IN 28 MIN</div>
+              <div style="font-weight:700;font-size:15px;margin:2px 0">Data Structures &amp; Algorithms</div>
+              <div class="small muted">CS204 · Lecture · Online (Teams)</div>
+            </div>
+            <div class="tl-item">
+              <div class="small muted" style="padding-top:4px">11:00</div>
+              <div class="tl-dot" style="background:var(--violet)"></div>
+              <div class="tl-card"><b>Software Engineering</b><div class="small muted">SE301 · Lab 4B · Bring laptop</div></div>
+            </div>
+            <div class="tl-item">
+              <div class="small muted" style="padding-top:4px">14:00</div>
+              <div class="tl-dot" style="background:var(--warn)"></div>
+              <div class="tl-card"><b>Midterm Quiz 1</b> <span class="pill warn">Quiz</span><div class="small muted">CS204 · Standalone test on DK2</div></div>
+            </div>
+            <div class="tl-item">
+              <div class="small muted" style="padding-top:4px">Due</div>
+              <div class="tl-dot" style="background:var(--good)"></div>
+              <div class="tl-card"><b>Lab 3 Report</b><div class="small muted">Synced from SPeCTRUM · Due 11:59 PM</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: CONSOLIDATED SETTINGS (NOTIFICATIONS & ATTENDANCE) -->
+  <section class="panel" id="p4">
+    <div class="sec-head">
+      <h1>4. Consolidated Settings (6 Groups, Master Notification &amp; Attendance Toggles)</h1>
+      <p>Reduced from 11 fragmented tabs to 6 clear groups. One master switch for Notifications and one master switch for Attendance Tracking.</p>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h2>Notifications</h2>
+        <div class="row">
+          <div><b>All WakeUp Notifications</b><div class="small muted">Master switch for reminders, deadlines, focus timer, and web apps.</div></div>
+          <button class="switch" id="masterNotif" role="switch" aria-checked="true"></button>
+        </div>
+        <div id="notifChildren">
+          <div class="row"><div><b>Class reminders</b><div class="small muted">Lead time before each class starts</div></div>
+            <div class="seg"><button>Off</button><button>5m</button><button class="active">10m</button><button>15m</button></div>
+          </div>
+          <div class="row"><div><b>Evening class notes (8:00 PM)</b><div class="small muted">Heads-up for quizzes, tests, and items to bring tomorrow</div></div><button class="switch" role="switch" aria-checked="true"></button></div>
+          <div class="row"><div><b>LMS deadline alerts</b><div class="small muted">Notify when new assignments appear or are due within 24h</div></div><button class="switch" role="switch" aria-checked="true"></button></div>
+          <div class="row"><div><b>Focus timer alerts</b><div class="small muted">Notify when a focus or break block finishes</div></div><button class="switch" role="switch" aria-checked="true"></button></div>
+          <div class="row"><div><b>Teams &amp; Outlook web notifications</b><div class="small muted">Automatically muted during Focus mode</div></div><button class="switch" role="switch" aria-checked="true"></button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Attendance Tracking</h2>
+        <div class="row">
+          <div><b>Enable Attendance Tracking</b><div class="small muted">Asked at onboarding, OFF by default for new users.</div></div>
+          <button class="switch" id="masterAttend" role="switch" aria-checked="false"></button>
+        </div>
+        <div id="attendPreview" style="margin-top:12px;padding:12px;border-radius:12px;background:var(--sunken);border:1px solid var(--line)"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: MOBILE WEEK & EXPANDABLE MONTH -->
+  <section class="panel" id="p5">
+    <div class="sec-head">
+      <h1>5. Mobile Week View (Subject Names) &amp; Draggable / Expandable Month View</h1>
+      <p>Week view wraps Subject Name + Code cleanly with optional wide columns and &lt; &gt; week arrows. Month view lets you drag the handle to expand cells and reveal Subject Code + Name inline, plus a Day Agenda drawer.</p>
+    </div>
+    <div class="phone-wrap">
+      <!-- Phone 1: Week View -->
+      <div class="phone">
+        <div class="phone-top">
+          <div style="display:flex;align-items:center;gap:6px">
+            <button class="btn sm">&lt;</button>
+            <b>Week 6</b>
+            <button class="btn sm">&gt;</button>
+          </div>
+          <div class="seg" id="wkMode">
+            <button class="active" data-m="both">Both</button>
+            <button data-m="name">Name</button>
+            <button data-m="code">Code</button>
+          </div>
+          <button class="btn sm" id="wkWidth">Wide</button>
+        </div>
+        <div class="phone-body">
+          <div class="week-grid" id="wkGrid"></div>
+        </div>
+        <div class="float-bar">
+          <button>Today</button><button class="active">Timetable</button><button>Tasks</button><button>Apps</button>
+        </div>
+      </div>
+
+      <!-- Phone 2: Expandable Month View -->
+      <div class="phone">
+        <div class="phone-top">
+          <div style="display:flex;align-items:center;gap:6px">
+            <button class="btn sm">&lt;</button>
+            <b>March 2026</b>
+            <button class="btn sm">&gt;</button>
+          </div>
+          <button class="btn sm" id="mToggleBtn">Expand cells</button>
+        </div>
+        <div class="phone-body">
+          <div style="display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;color:var(--muted);font-weight:600;margin-bottom:4px">
+            <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+          </div>
+          <div class="m-grid" id="mGrid"></div>
+          <div class="drag-handle" id="mDrag">
+            <div class="drag-pill"></div>
+            <span id="mDragLabel">Drag down to expand cells (64px -> 112px) or click Expand</span>
+          </div>
+          <div class="card" style="padding:12px;margin-top:6px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <b id="agendaTitle">Tue, 10 March</b>
+              <span class="pill accent">Day Agenda</span>
+            </div>
+            <div id="agendaList"></div>
+          </div>
+        </div>
+        <div class="float-bar">
+          <button>Today</button><button class="active">Timetable</button><button>Tasks</button><button>Apps</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 6: SWIPEABLE TABS -->
+  <section class="panel" id="p6">
+    <div class="sec-head">
+      <h1>6. Mobile &amp; Tablet Swipeable Page Switching</h1>
+      <p>Swipe left/right (or use buttons below) to glide between Today, Timetable, Tasks, and Apps. Timetable uses &lt; &gt; arrows for weeks so swipe never conflicts. Active WebViews in Apps lock swipe cleanly.</p>
+    </div>
+    <div class="phone-wrap">
+      <div class="phone" style="min-height:560px">
+        <div class="phone-top">
+          <b id="swTitle">Today</b>
+          <span class="pill good" id="swGuard">Swipe active</span>
+        </div>
+        <div class="phone-body">
+          <div class="swipe-stage" id="swStage">
+            <div class="swipe-track" id="swTrack">
+              <div class="swipe-page">
+                <h2 style="margin-top:0">Today</h2>
+                <p class="small muted">Swipe left -> to jump straight to Timetable.</p>
+                <div class="tl-card" style="border-color:var(--accent);background:var(--accent-soft)"><b>Next: Data Structures (10:00)</b><div class="small muted">CS204 · DK1</div></div>
+              </div>
+              <div class="swipe-page">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+                  <h2 style="margin:0">Timetable</h2>
+                  <div><button class="btn sm">&lt; Prev</button> <button class="btn sm">Next &gt;</button></div>
+                </div>
+                <p class="small muted">Week navigation uses &lt; &gt; arrows, so swiping left/right smoothly switches between Today and Tasks!</p>
+              </div>
+              <div class="swipe-page">
+                <h2 style="margin-top:0">Tasks</h2>
+                <p class="small muted">Swipe left -> to open Apps. Task rows keep their own swipe-to-complete gesture.</p>
+                <div class="tl-card"><b>Submit Lab 3 Report</b><div class="small muted">Due tonight · CS204</div></div>
+              </div>
+              <div class="swipe-page">
+                <h2 style="margin-top:0">Apps (WebView)</h2>
+                <p class="small muted">While a live WebView (Teams/Outlook/LMS) is open, horizontal swipe is handed to the page so scrolling and back-gestures work naturally. Use the bottom bar to leave Apps.</p>
+                <span class="pill warn">Tab swipe paused inside WebView</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:12px">
+            <button class="btn sm" id="swPrev">&lt;- Swipe Right</button>
+            <button class="btn sm" id="swNext">Swipe Left -&gt;</button>
+          </div>
+        </div>
+        <div class="float-bar" id="swBar">
+          <button class="active" data-i="0">Today</button>
+          <button data-i="1">Timetable</button>
+          <button data-i="2">Tasks</button>
+          <button data-i="3">Apps</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  // Theme toggle
+  const themeBtn = document.getElementById('themeBtn');
+  themeBtn.onclick = () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    themeBtn.textContent = dark ? 'Light mode' : 'Dark mode';
+  };
+
+  // Main tabs
+  document.querySelectorAll('#mainTabs .tab').forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll('#mainTabs .tab').forEach((x) => x.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      document.getElementById(b.dataset.tab).classList.add('active');
+    };
+  });
+
+  // Generic switch toggles
+  document.querySelectorAll('.switch').forEach((s) => {
+    s.addEventListener('click', () => {
+      const next = s.getAttribute('aria-checked') !== 'true';
+      s.setAttribute('aria-checked', String(next));
+      s.dispatchEvent(new CustomEvent('toggle', { detail: next }));
+    });
+  });
+
+  // 1. Onboarding interactive data
+  const UNIS = [
+    { id: 'um', short: 'UM', name: 'Universiti Malaya', lms: 'SPeCTRUM', url: 'spectrum.um.edu.my', suite: 'Google Workspace', apps: ['lms','gmail','gcal','gmeet','chatgpt'] },
+    { id: 'utm', short: 'UTM', name: 'Universiti Teknologi Malaysia', lms: 'e-Learning UTM', url: 'elearning.utm.my', suite: 'Microsoft 365', apps: ['lms','outlook','teams','chatgpt'] },
+    { id: 'ukm', short: 'UKM', name: 'Universiti Kebangsaan Malaysia', lms: 'UKMfolio', url: 'ukmfolio.ukm.my', suite: 'Microsoft 365', apps: ['lms','outlook','teams'] },
+    { id: 'usm', short: 'USM', name: 'Universiti Sains Malaysia', lms: 'eLearn USM', url: 'elearn.usm.my', suite: 'Google Workspace', apps: ['lms','gmail','gcal','gmeet'] },
+    { id: 'upm', short: 'UPM', name: 'Universiti Putra Malaysia', lms: 'PutraBLAST', url: 'putrablast.upm.edu.my', suite: 'Google Workspace', apps: ['lms','gmail','gcal','gmeet'] },
+    { id: 'uitm', short: 'UiTM', name: 'Universiti Teknologi MARA', lms: 'uFuture', url: 'ufuture.uitm.edu.my', suite: 'Google Workspace', apps: ['lms','gmail','gclassroom','gcal','teams'] },
+    { id: 'mmu', short: 'MMU', name: 'Multimedia University', lms: 'Ebwise', url: 'ebwise.mmu.edu.my', suite: 'Microsoft 365', apps: ['lms','outlook','teams'] },
+    { id: 'sunway', short: 'Sunway', name: 'Sunway University', lms: 'eLearn (Blackboard)', url: 'elearn.sunway.edu.my', suite: 'Microsoft 365', apps: ['lms','outlook','teams'] },
+    { id: 'taylors', short: 'Taylor\'s', name: 'Taylor\'s University', lms: 'myTIMeS', url: 'mytimes.taylors.edu.my', suite: 'Microsoft 365', apps: ['lms','outlook','teams'] },
+    { id: 'blank', short: 'Custom', name: 'Any University (Blank)', lms: 'Add your own', url: 'Start with your own apps', suite: 'Pick your own', apps: ['gmail','notion'] },
+  ];
+  const CATALOG = [
+    { id: 'lms', label: 'University LMS', c: '#e8590c', i: 'L' },
+    { id: 'gmail', label: 'Gmail', c: '#d93025', i: 'G' },
+    { id: 'gclassroom', label: 'Google Classroom', c: '#1e8e3e', i: 'R' },
+    { id: 'gcal', label: 'Google Calendar', c: '#1a73e8', i: 'C' },
+    { id: 'gmeet', label: 'Google Meet', c: '#00897b', i: 'M' },
+    { id: 'outlook', label: 'Outlook', c: '#0078d4', i: 'O' },
+    { id: 'teams', label: 'Microsoft Teams', c: '#5b5fc7', i: 'T' },
+    { id: 'notion', label: 'Notion', c: '#2f3437', i: 'N' },
+    { id: 'chatgpt', label: 'ChatGPT', c: '#10a37f', i: 'A' },
+  ];
+  let selUni = UNIS[0];
+  let selApps = new Set(selUni.apps);
+  function renderOb() {
+    document.getElementById('uniGrid').innerHTML = UNIS.map((u) =>
+      `<button class="uni-chip ${u.id === selUni.id ? 'active' : ''}" data-u="${u.id}"><b>${u.short}</b><span>${u.lms}</span></button>`
+    ).join('');
+    document.querySelectorAll('#uniGrid .uni-chip').forEach((b) => {
+      b.onclick = () => { selUni = UNIS.find((u) => u.id === b.dataset.u); selApps = new Set(selUni.apps); renderOb(); };
+    });
+    document.getElementById('obPreviewTitle').textContent = selUni.name;
+    document.getElementById('obSuitePill').textContent = selUni.suite;
+    document.getElementById('obPreviewSub').textContent = `LMS: ${selUni.lms} (${selUni.url}) · Tap any app to include or remove it.`;
+    document.getElementById('obApps').innerHTML = CATALOG.map((a) => {
+      const name = a.id === 'lms' ? selUni.lms : a.label;
+      return `<button class="app-card ${selApps.has(a.id) ? 'on' : ''}" data-a="${a.id}"><span class="sq" style="background:${a.c}">${a.i}</span><span>${name}</span></button>`;
+    }).join('');
+    document.querySelectorAll('#obApps .app-card').forEach((b) => {
+      b.onclick = () => { if (selApps.has(b.dataset.a)) selApps.delete(b.dataset.a); else selApps.add(b.dataset.a); renderOb(); };
+    });
+    const att = document.getElementById('obAttend').getAttribute('aria-checked') === 'true';
+    document.getElementById('obSummary').textContent = `${selApps.size} apps selected · Attendance ${att ? 'ON' : 'OFF'}`;
+  }
+  document.getElementById('obAttend').addEventListener('toggle', renderOb);
+  renderOb();
+
+  // 2. Class drawer tabs
+  const clsContent = {
+    details: `<div style="display:grid;grid-template-columns:1fr 2fr;gap:10px"><div class="field"><label>Subject Code</label><input value="CS204"></div><div class="field"><label>Subject Name</label><input value="Data Structures & Algorithms"></div></div><div class="field"><label>LMS Course Link (Optional)</label><input placeholder="https://spectrum.um.edu.my/course/..."></div><div style="display:flex;gap:8px;align-items:center;margin-top:4px"><span class="small muted">Color:</span><span class="sq" style="background:#2b63d9"></span><span class="sq" style="background:#6a45d1"></span><span class="sq" style="background:#1d7a4c"></span><span class="sq" style="background:#b8520c"></span></div>`,
+    schedule: `<div class="row"><div><b>Lecture · Mon 09:00 - 11:00</b><div class="small muted">Online · Microsoft Teams</div></div><button class="btn sm">Edit</button></div><div class="row"><div><b>Lab · Wed 14:00 - 16:00</b><div class="small muted">Lab 4B · Section G2</div></div><button class="btn sm">Edit</button></div><div style="margin-top:10px"><button class="btn sm">+ Add weekly session</button></div>`,
+    more: `<div class="row"><div><b>Attendance rule</b><div class="small muted">Only shown when global Attendance Tracking is ON</div></div><span class="pill good">80% min</span></div><div class="field" style="margin-top:10px"><label>Class Notes</label><input value="Lecturer: Dr. Aina · Consultation Thu 3pm"></div>`,
+  };
+  function setClsTab(k) {
+    document.querySelectorAll('#clsTabs button').forEach((b) => b.classList.toggle('active', b.dataset.ct === k));
+    document.getElementById('clsBody').innerHTML = clsContent[k];
+  }
+  document.querySelectorAll('#clsTabs button').forEach((b) => { b.onclick = () => setClsTab(b.dataset.ct); });
+  setClsTab('details');
+  document.querySelectorAll('#evTypes button').forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll('#evTypes button').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+    };
+  });
+
+  // 3. Volume slider 0-200%
+  const volSlider = document.getElementById('volSlider');
+  const volBadge = document.getElementById('volBadge');
+  const volBtn = document.getElementById('volBtn');
+  const volPop = document.getElementById('volPop');
+  function updateVol(v) {
+    v = Number(v); volSlider.value = v;
+    volPop.classList.toggle('boost', v > 100);
+    volBtn.textContent = v === 0 ? 'Muted' : `Vol ${v}%`;
+    volBadge.className = 'pill ' + (v === 0 ? 'bad' : v > 100 ? 'warn' : 'good');
+    volBadge.textContent = v === 0 ? 'Muted (0%)' : v > 100 ? `${v}% Boost` : `${v}%`;
+  }
+  volSlider.oninput = (e) => updateVol(e.target.value);
+  volBtn.onclick = () => { volPop.hidden = !volPop.hidden; };
+  volPop.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => updateVol(b.dataset.v); });
+
+  // 4. Settings master switches
+  document.getElementById('masterNotif').addEventListener('toggle', (e) => {
+    document.getElementById('notifChildren').style.opacity = e.detail ? '1' : '0.4';
+    document.getElementById('notifChildren').style.pointerEvents = e.detail ? 'auto' : 'none';
+  });
+  function renderAttendPreview(on) {
+    document.getElementById('attendPreview').innerHTML = on
+      ? `<span class="pill good">Attendance ON</span><div class="small muted" style="margin-top:6px">After-class prompts, Today warnings, grid marks, and the 80% rule are active.</div>`
+      : `<span class="pill">Attendance OFF</span><div class="small muted" style="margin-top:6px">Clean mode: all attendance prompts, warnings, dots, and Class Page attendance blocks are hidden.</div>`;
+  }
+  document.getElementById('masterAttend').addEventListener('toggle', (e) => renderAttendPreview(e.detail));
+  renderAttendPreview(false);
+
+  // 5. Mobile Week & Expandable Month
+  const WK_DATA = [
+    { day: 0, slot: 0, code: 'CS204', name: 'Data Structures & Alg.', cls: '' },
+    { day: 1, slot: 1, code: 'SE301', name: 'Software Engineering', cls: 'violet' },
+    { day: 2, slot: 0, code: 'AI210', name: 'Machine Learning', cls: 'good' },
+    { day: 3, slot: 1, code: 'CS204', name: 'Midterm Quiz 1 (DK2)', cls: 'warn' },
+    { day: 4, slot: 0, code: 'DB105', name: 'Database Systems', cls: '' },
+  ];
+  let wkMode = 'both'; let wkWide = false;
+  function renderWeek() {
+    const g = document.getElementById('wkGrid');
+    g.className = 'week-grid' + (wkWide ? ' wide-cols' : '');
+    let html = `<div></div>` + ['Mon','Tue','Wed','Thu','Fri'].map((d) => `<div class="w-head">${d}</div>`).join('');
+    ['09:00','11:00'].forEach((hr, slot) => {
+      html += `<div class="small muted" style="padding-top:4px">${hr}</div>`;
+      for (let d = 0; d < 5; d++) {
+        const it = WK_DATA.find((x) => x.day === d && x.slot === slot);
+        if (!it) { html += `<div class="w-cell"></div>`; continue; }
+        const body = wkMode === 'code' ? `<span class="code">${it.code}</span>`
+          : wkMode === 'name' ? `<span class="code">${it.name}</span>`
+          : `<span class="code">${it.code}</span><span class="name">${it.name}</span>`;
+        html += `<div class="w-cell"><div class="w-block ${it.cls}">${body}</div></div>`;
+      }
+    });
+    g.innerHTML = html;
+  }
+  document.querySelectorAll('#wkMode button').forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll('#wkMode button').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active'); wkMode = b.dataset.m; renderWeek();
+    };
+  });
+  document.getElementById('wkWidth').onclick = (e) => { wkWide = !wkWide; e.target.textContent = wkWide ? 'Fit' : 'Wide'; renderWeek(); };
+  renderWeek();
+
+  // Month expandable
+  const M_EVENTS = {
+    10: [{ code: 'CS204', name: 'Data Structures', time: '09:00 - 11:00', bg: 'var(--accent-soft)', c: 'var(--accent-text)', dot: '#2b63d9' },
+         { code: 'SE301', name: 'Software Eng Lab', time: '14:00 - 16:00', bg: 'var(--violet-bg)', c: 'var(--violet)', dot: '#6a3fb5' }],
+    12: [{ code: 'AI210', name: 'Machine Learning', time: '10:00 - 12:00', bg: 'var(--good-bg)', c: 'var(--good)', dot: '#1d6b45' }],
+    14: [{ code: 'CS204', name: 'Midterm Quiz 1', time: '14:00 - 15:30', bg: 'var(--warn-bg)', c: 'var(--warn)', dot: '#d97706' }],
+  };
+  let mHeight = 56; let mSel = 10;
+  function renderMonth() {
+    const expanded = mHeight >= 90;
+    const g = document.getElementById('mGrid');
+    g.innerHTML = Array.from({ length: 14 }, (_, idx) => {
+      const day = idx + 8;
+      const evs = M_EVENTS[day] || [];
+      const content = expanded
+        ? evs.map((e) => `<div class="m-chip" style="background:${e.bg};color:${e.c}">${e.code} ${e.name}</div>`).join('')
+        : `<div class="m-dots">${evs.map((e) => `<span style="background:${e.dot}"></span>`).join('')}</div>`;
+      return `<div class="m-day ${day === mSel ? 'sel' : ''}" data-day="${day}" style="height:${mHeight}px"><span class="num">${day}</span>${content}</div>`;
+    }).join('');
+    g.querySelectorAll('.m-day').forEach((d) => { d.onclick = () => { mSel = Number(d.dataset.day); renderMonth(); }; });
+    document.getElementById('mToggleBtn').textContent = expanded ? 'Compact cells' : 'Expand cells';
+    document.getElementById('mDragLabel').textContent = expanded ? `Expanded (${mHeight}px) · Drag up to collapse` : `Compact (${mHeight}px) · Drag down to show subject names`;
+    const list = M_EVENTS[mSel] || [];
+    document.getElementById('agendaTitle').textContent = `March ${mSel}, 2026`;
+    document.getElementById('agendaList').innerHTML = list.length
+      ? list.map((e) => `<div class="row"><div><b>${e.code} · ${e.name}</b><div class="small muted">${e.time}</div></div><span class="pill" style="background:${e.bg};color:${e.c}">View</span></div>`).join('')
+      : `<div class="small muted">No classes or events on this day. Tap + to add a quiz, test, or event.</div>`;
+  }
+  document.getElementById('mToggleBtn').onclick = () => { mHeight = mHeight >= 90 ? 56 : 108; renderMonth(); };
+  const mDrag = document.getElementById('mDrag');
+  mDrag.onpointerdown = (e) => {
+    const startY = e.clientY; const startH = mHeight;
+    mDrag.setPointerCapture(e.pointerId);
+    mDrag.onpointermove = (ev) => { mHeight = Math.max(52, Math.min(124, Math.round(startH + (ev.clientY - startY) * 0.8))); renderMonth(); };
+    mDrag.onpointerup = () => { mDrag.onpointermove = null; };
+  };
+  renderMonth();
+
+  // 6. Swipeable tabs demo
+  const SW_NAMES = ['Today', 'Timetable', 'Tasks', 'Apps (WebView)'];
+  let swIdx = 0;
+  function setSw(i) {
+    swIdx = Math.max(0, Math.min(3, i));
+    document.getElementById('swTrack').style.transform = `translateX(-${swIdx * 100}%)`;
+    document.getElementById('swTitle').textContent = SW_NAMES[swIdx];
+    const guard = document.getElementById('swGuard');
+    guard.textContent = swIdx === 3 ? 'Locked in WebView' : 'Swipe active';
+    guard.className = 'pill ' + (swIdx === 3 ? 'warn' : 'good');
+    document.querySelectorAll('#swBar button').forEach((b) => b.classList.toggle('active', Number(b.dataset.i) === swIdx));
+  }
+  document.getElementById('swPrev').onclick = () => setSw(swIdx - 1);
+  document.getElementById('swNext').onclick = () => setSw(swIdx + 1);
+  document.querySelectorAll('#swBar button').forEach((b) => { b.onclick = () => setSw(Number(b.dataset.i)); });
+  let sx = 0;
+  const swStage = document.getElementById('swStage');
+  swStage.onpointerdown = (e) => { sx = e.clientX; };
+  swStage.onpointerup = (e) => { const dx = e.clientX - sx; if (Math.abs(dx) > 40 && swIdx !== 3) setSw(swIdx + (dx < 0 ? 1 : -1)); };
+</script>
+</body>
+</html>

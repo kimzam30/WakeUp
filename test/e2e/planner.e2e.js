@@ -23,6 +23,7 @@ async function addClass(page, { code = 'CSP1123', name = 'Mini IT Project', star
   await openPane(page, 'Timetable');
   await page.click(`${PANE('Timetable')} [data-act=add-class] >> nth=0`);
   await page.fill(`${DLG} [data-f=code]`, code); await page.fill(`${DLG} [data-f=name]`, name);
+  await page.click(`${DLG} [data-act=cls-tab][data-v=schedule]`);
   await page.selectOption(`${DLG} [data-f="s.0.day"]`, todayDow);
   await page.fill(`${DLG} [data-f="s.0.start"]`, start); await page.fill(`${DLG} [data-f="s.0.end"]`, end);
   await page.fill(`${DLG} [data-f="s.0.venue"]`, 'CQAR2004');

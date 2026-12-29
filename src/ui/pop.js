@@ -7,13 +7,16 @@ if (id === 'tasks' || id === 'timetable') {
   document.body.classList.add('pop-local');
   const root = document.createElement('div'); root.className = 'local-root'; document.body.append(root);
   hub.init().then((s) => {
+    window.SET = s.settings;
     PL = s.planner; WEEK_START = s.settings.weekStart; LABEL_MODE = s.settings.classLabel || 'code'; applyAccent(s.settings.accent);
     const view = id === 'tasks' ? TasksView(root) : TimetableView(root);
     plannerListeners.add(() => view.render());
     hub.onPlanner(plannerUpdated);
     hub.onSettings((p) => {
+      const prevAtt = window.SET?.attendanceEnabled === true;
+      window.SET = p.settings;
       const lm = p.settings.classLabel || 'code'; applyAccent(p.settings.accent);
-      if (p.settings.weekStart !== WEEK_START || lm !== LABEL_MODE) { WEEK_START = p.settings.weekStart; LABEL_MODE = lm; view.render(); }
+      if (p.settings.weekStart !== WEEK_START || lm !== LABEL_MODE || (p.settings.attendanceEnabled === true) !== prevAtt) { WEEK_START = p.settings.weekStart; LABEL_MODE = lm; view.render(); }
     });
     setInterval(() => { if (!document.hidden) view.tick?.(); }, 30e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) view.tick?.(); }); // catch up when shown

@@ -28,7 +28,9 @@ export default function ClassEditor() {
     color: CLASS_COLORS[getState().planner.classes.length % CLASS_COLORS.length], sessions: [blankSession()],
   });
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<'details' | 'schedule' | 'more'>('details');
   const [saved, setSaved] = useState(false);
+  const [goBack, setGoBack] = useState(false);
   const [leave, setLeave] = useState<Parameters<typeof nav.dispatch>[0] | null>(null);
   const dirty = !saved && JSON.stringify(d) !== JSON.stringify(existing ?? null) && (!!d.code.trim() || !!d.name.trim() || !!existing);
   usePreventRemove(dirty, ({ data }) => {
@@ -38,7 +40,7 @@ export default function ClassEditor() {
       { text: 'Discard', style: 'destructive', onPress: () => { setSaved(true); setLeave(data.action); } },
     ]);
   });
-  useEffect(() => { if (leave && saved) nav.dispatch(leave); }, [leave, saved, nav]);
+  useEffect(() => { if (leave && saved) nav.dispatch(leave); else if (goBack && saved) router.back(); }, [leave, goBack, saved, nav]);
   const mode = useStore((s) => s.settings.classLabel);
   const lms = useStore((s) => lmsName(s.settings));
   const set = (p: Partial<ClassItem>) => { setD({ ...d, ...p }); setError(''); };
@@ -48,20 +50,22 @@ export default function ClassEditor() {
     if (!d.code.trim() && !d.name.trim()) { setError('Give the class a code or a name.'); return; }
     const bad = d.sessions.find((s) => s.end <= s.start);
     if (bad) { setError('Each session has to end after it starts.'); return; }
+    const badLink = d.sessions.find((s) => s.mode === 'online' && s.link.trim() && !/^https:\/\/\S+$/i.test(s.link.trim()));
+    if (badLink) { setError('Meeting links have to start with https://'); return; }
     const course = (d.course ?? '').trim(); const notes = (d.notes ?? '').trim();
     if (course && !/^https:\/\/\S+$/i.test(course)) { setError(`The ${lms} link has to start with https://`); return; }
     const { course: _c, notes: _n, ...rest } = d; // empty ones aren't kept
     const clean = { ...rest, code: d.code.trim(), name: d.name.trim() || d.code.trim(), ...(course ? { course } : null), ...(notes ? { notes } : null) };
     setPlanner((p) => ({ classes: existing ? p.classes.map((k) => (k.id === d.id ? clean : k)) : [...p.classes, clean] }));
     setSaved(true);
-    setTimeout(() => router.back(), 0);
+    setGoBack(true);
   };
   const remove = () => Alert.alert(`Delete ${classLabel(d, mode)}?`, 'Its sessions and one-off changes go too. Tasks linked to it are kept.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: () => {
       const sids = new Set(d.sessions.map((s) => s.id));
       setPlanner((p) => ({ classes: p.classes.filter((k) => k.id !== d.id), changes: p.changes.filter((x) => !sids.has(x.sessionId ?? '') && x.classId !== d.id), tasks: p.tasks.map((t) => (t.classId === d.id ? { ...t, classId: null } : t)) }));
-      setSaved(true); setTimeout(() => router.back(), 0);
+      setSaved(true); setGoBack(true);
     } },
   ]);
 
@@ -75,11 +79,12 @@ export default function ClassEditor() {
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: wide ? S(6) : S(4), paddingBottom: (wide ? 0 : insets.bottom) + S(10), alignItems: 'center' }}>
         <View style={{ width: '100%', maxWidth: twoCol ? 880 : 680, gap: S(5) }}>
           {error ? <View style={{ padding: S(3), borderRadius: R.input, backgroundColor: c.badBg }}><Txt style={{ color: c.bad }}>{error}</Txt></View> : null}
+          <Segmented label="Class sections" value={tab} onChange={setTab} options={[['details', 'Details'], ['schedule', `Schedule (${d.sessions.length})`], ['more', 'Notes & Link']]} />
+          {tab === 'details' ? <>
           <View style={{ flexDirection: 'row', gap: S(3), flexWrap: 'wrap' }}>
-            <Field label="Code" value={d.code} onChangeText={(code) => set({ code })} placeholder="e.g. CSP1123" maxLength={20} autoCapitalize="characters" autoFocus={!existing} />
-            <Field label="Name" value={d.name} onChangeText={(name) => set({ name })} placeholder="e.g. Mini IT Project" maxLength={80} style={{ flexBasis: 220 }} />
+            <Field label="Code" value={d.code} onChangeText={(code) => set({ code })} placeholder="e.g. CS204" maxLength={20} autoCapitalize="characters" autoFocus={!existing} />
+            <Field label="Name" value={d.name} onChangeText={(name) => set({ name })} placeholder="e.g. Data Structures" maxLength={80} style={{ flexBasis: 220 }} />
           </View>
-          <Field label={`${lms} course (optional)`} value={d.course ?? ''} onChangeText={(course) => set({ course })} placeholder="Paste the course page's link" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={2000} />
           <View style={{ gap: S(2) }}>
             <Txt kind="small" muted>Colour</Txt>
             <View style={{ flexDirection: 'row', gap: S(2), flexWrap: 'wrap' }}>
@@ -102,7 +107,7 @@ export default function ClassEditor() {
               ))}
             </View>
           </View>
-          <Txt kind="headline">Every week</Txt>
+          </> : tab === 'schedule' ? <>
           <View style={{ flexDirection: twoCol ? 'row' : 'column', flexWrap: 'wrap', gap: S(4) }}>
           {d.sessions.map((s, i) => (
             <Card key={s.id} style={{ padding: S(4), gap: S(3), flexBasis: twoCol ? '48%' : undefined, flexGrow: 1 }}>
@@ -125,19 +130,22 @@ export default function ClassEditor() {
                 <TimeField label="Ends" value={s.end} onChange={(end) => setS(i, { end })} />
               </View>
               <View style={{ flexDirection: 'row', gap: S(3), flexWrap: 'wrap' }}>
-                <Field label="Section" value={s.section} onChangeText={(section) => setS(i, { section })} placeholder="e.g. TC1L" maxLength={20} autoCapitalize="characters" />
+                <Field label="Section" value={s.section} onChangeText={(section) => setS(i, { section })} placeholder="e.g. G1" maxLength={20} autoCapitalize="characters" />
                 <Segmented label="Where" value={s.mode} onChange={(m) => setS(i, { mode: m })} options={[['campus', 'On campus'], ['online', 'Online']]} />
               </View>
               {s.mode === 'online'
                 ? <Field label="Meeting link" value={s.link} onChangeText={(link) => setS(i, { link })} placeholder="https://teams.microsoft.com/…" keyboardType="url" autoCapitalize="none" />
-                : <Field label="Venue" value={s.venue} onChangeText={(venue) => setS(i, { venue })} placeholder="e.g. CQAR1001" maxLength={80} />}
+                : <Field label="Venue" value={s.venue} onChangeText={(venue) => setS(i, { venue })} placeholder="e.g. DK2 / Lab 4B" maxLength={80} />}
             </Card>
           ))}
           </View>
           <Button icon="plus" label="Add another session" onPress={() => set({ sessions: [...d.sessions, { ...blankSession(), kind: 'tutorial' }] })} />
+          </> : <>
+          <Field label={`${lms} course (optional)`} value={d.course ?? ''} onChangeText={(course) => set({ course })} placeholder="Paste the course page's link" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={2000} />
           <Field label="Notes (optional)" value={d.notes ?? ''} onChangeText={(notes) => set({ notes })} placeholder="Group members, lecturer, room, anything to remember" multiline maxLength={2000}
             style={{ minHeight: 104, paddingTop: S(3), paddingBottom: S(3), textAlignVertical: 'top' }} />
           {existing ? <Button kind="danger" icon="trash" label="Delete class" onPress={remove} /> : null}
+          </>}
         </View>
       </ScrollView>
     </View>

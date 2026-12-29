@@ -95,40 +95,43 @@ function fillScript(accounts) {
   if (!A.length) return null;
   return `(() => {
   const mine = ${JSON.stringify(A)}.filter((a) => a.h.includes(location.hostname)); if (!mine.length) return;
-  const W = window.__wakeupFill || (window.__wakeupFill = { tries: new WeakMap(), picked: false, last: null, timer: 0 });
-  W.accts = mine; W.until = Date.now() + 120000;
-  if (W.timer) return;
+  const S = window.__wakeupFillState || (window.__wakeupFillState = { tries: new WeakMap(), picked: false, gen: 0 });
+  const gen = ++S.gen;
+  const until = Date.now() + 120000;
+  let last = null;
+  const wipe = () => { for (const a of mine) { a.p = ''; a.e = ''; } mine.length = 0; last = null; };
   const low = (s) => String(s || '').trim().toLowerCase();
   const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
   const shown = (el) => el && el.offsetParent !== null && !el.disabled && !el.readOnly;
   const first = (sel) => Array.from(document.querySelectorAll(sel)).find(shown);
-  const canFill = (el) => el && !el.value && (W.tries.get(el) || 0) < 2;
-  const filled = (el) => W.tries.set(el, (W.tries.get(el) || 0) + 1);
+  const canFill = (el) => el && !el.value && (S.tries.get(el) || 0) < 2;
+  const filled = (el) => S.tries.set(el, (S.tries.get(el) || 0) + 1);
   const USER = 'input[name="loginfmt"],#userNameInput,input[name="UserName"],input[name="username"],input[type="email"]';
   const PASS = 'input[name="passwd"],#passwordInput,input[type="password"]';
   const who = () => { const el = document.querySelector('#displayName,.identity,[data-bind*="displayName"]'); return low(el && el.textContent); };
   const pick = () => {
-    if (W.picked) return;
+    if (S.picked) return;
     for (const t of document.querySelectorAll('#tilesHolder [role="button"],#tilesHolder [data-test-id],[data-test-id][role="button"]')) {
       if (t.offsetParent === null) continue;
       const text = low((t.getAttribute('data-test-id') || '') + ' ' + t.textContent);
-      const a = W.accts.find((x) => text.includes(low(x.e)));
-      if (a) { W.picked = true; W.last = a; t.click(); return; }
+      const a = mine.find((x) => text.includes(low(x.e)));
+      if (a) { S.picked = true; last = a; t.click(); return; }
     }
   };
   const tick = () => {
-    W.timer = 0;
+    if (S.gen !== gen || Date.now() >= until) { wipe(); return; }
     try {
       pick();
-      const u = first(USER); if (canFill(u)) { const a = W.accts[0]; set(u, a.e); filled(u); W.last = a; }
+      const u = first(USER); if (canFill(u)) { const a = mine[0]; set(u, a.e); filled(u); last = a; }
       const p = first(PASS);
       if (canFill(p)) {
         const name = who();
-        const a = (name && W.accts.find((x) => low(x.e) === name)) || W.last || (W.accts.length === 1 ? W.accts[0] : null);
+        const a = (name && mine.find((x) => low(x.e) === name)) || last || (mine.length === 1 ? mine[0] : null);
         if (a && a.p) { set(p, a.p); filled(p); }
       }
     } catch (e) { /* the page changed under us; try again next tick */ }
-    if (Date.now() < W.until) W.timer = setTimeout(tick, 400);
+    if (S.gen === gen && Date.now() < until) setTimeout(tick, 400);
+    else wipe();
   };
   tick();
 })(); true;`;

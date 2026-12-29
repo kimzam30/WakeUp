@@ -23,7 +23,11 @@ export default function ConnectLms() {
   const [state, setState] = useState<'loading' | 'login' | 'working' | 'unknown' | 'error'>('loading');
   const [err, setErr] = useState('');
   const done = useRef(false);
-  const onMessage = async (data: string) => {
+  const lmsHost = (() => { try { return page ? new URL(page).hostname.toLowerCase() : ''; } catch { return ''; } })();
+  const onMessage = async (data: string, url?: string) => {
+    if (lmsHost && url) {
+      try { if (new URL(url).hostname.toLowerCase() !== lmsHost) return; } catch { return; }
+    }
     let r: { state?: string; url?: string } | undefined;
     try { r = JSON.parse(data).wakeupLms; } catch { return; }
     if (!r || done.current) return;
@@ -48,8 +52,10 @@ export default function ConnectLms() {
         </View>
       </View>
       {page ? (
-        <WebView source={{ uri: page }} injectedJavaScript={RUN} onMessage={(e) => { onMessage(e.nativeEvent.data); }}
-          onLoadEnd={() => setState((s) => (s === 'loading' ? 'loading' : s))} sharedCookiesEnabled thirdPartyCookiesEnabled javaScriptEnabled style={{ flex: 1 }} />
+        <WebView source={{ uri: page }} originWhitelist={['https://*']} injectedJavaScript={RUN}
+          onMessage={(e) => { onMessage(e.nativeEvent.data, e.nativeEvent.url); }}
+          onError={(e) => { setState('error'); setErr(e.nativeEvent.description || 'Could not load the calendar page.'); }}
+          sharedCookiesEnabled thirdPartyCookiesEnabled javaScriptEnabled style={{ flex: 1 }} />
       ) : (
         <View style={{ padding: S(4), gap: S(3) }}><Txt>Your university has no learning site set.</Txt><Button label="Back" onPress={() => router.back()} /></View>
       )}

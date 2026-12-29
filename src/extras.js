@@ -74,6 +74,15 @@ function createExtras(o) {
         if (msg && !quiet) o.notice({ id: 'lms', kind: 'success', title: msg });
         else if (msg) o.notice({ id: 'lms', kind: 'info', title: msg, detail: 'They’re in Tasks.' });
         else if (!quiet) o.notice({ id: 'lms', kind: 'success', title: `${lms.site} deadlines are up to date` });
+        if (r.added > 0 && state.settings.notificationsEnabled !== false && state.settings.notify?.ebwise !== false) {
+          try {
+            const { Notification } = require('electron');
+            if (Notification.isSupported()) {
+              const n = new Notification({ title: msg || `${lms.site}: ${r.added} new deadline${r.added === 1 ? '' : 's'}`, body: 'Added to Tasks in WakeUp.' });
+              n.show();
+            }
+          } catch { /* headless/test */ }
+        }
       } catch (err) {
         lms.error = /^(The link|The site)/.test(err.message) ? err.message : 'Couldn’t reach the site. WakeUp tries again later.';
         log('deadline import failed', err.message);
@@ -95,12 +104,15 @@ function createExtras(o) {
     if (!page) throw new Error('Your university has no learning site set.');
     const w = new BrowserWindow({ show: false, width: 1000, height: 800, webPreferences: { partition: 'persist:ebwise', sandbox: true, contextIsolation: true, javascript: true } });
     try {
+      await w.loadURL(page);
       for (let step = 0; step < 4; step++) {
-        await (step === 0 ? w.loadURL(page) : new Promise((res) => { w.webContents.once('did-finish-load', res); setTimeout(res, 15000); }));
+        let onLoad = null; let t = null;
+        const loaded = new Promise((res) => { onLoad = () => { clearTimeout(t); res(); }; t = setTimeout(() => { w.webContents.off('did-finish-load', onLoad); res(); }, 15000); w.webContents.once('did-finish-load', onLoad); });
         const r = await w.webContents.executeJavaScript(Lms.EXPORT_SCRIPT, true).catch(() => ({ state: 'unknown' }));
-        if (r?.state === 'url') return connectFeed(r.url, l.name);
-        if (r?.state === 'login' || !w.webContents.getURL().includes('/calendar/')) throw new Error(`Open ${l.name} in WakeUp and sign in first, then try again.`);
-        if (r?.state !== 'submitted') throw new Error(`${l.name}’s calendar page looks different. Paste its calendar link instead.`);
+        if (r?.state === 'url') { clearTimeout(t); w.webContents.off('did-finish-load', onLoad); return connectFeed(r.url, l.name); }
+        if (r?.state === 'login' || !w.webContents.getURL().includes('/calendar/')) { clearTimeout(t); w.webContents.off('did-finish-load', onLoad); throw new Error(`Open ${l.name} in WakeUp and sign in first, then try again.`); }
+        if (r?.state !== 'submitted') { clearTimeout(t); w.webContents.off('did-finish-load', onLoad); throw new Error(`${l.name}’s calendar page looks different. Paste its calendar link instead.`); }
+        await loaded;
       }
       throw new Error(`${l.name} didn’t give a link. Paste its calendar link instead.`);
     } finally { if (!w.isDestroyed()) w.destroy(); }
@@ -122,21 +134,39 @@ function createExtras(o) {
 
   // ---- 8d: the timetable from a screenshot --------------------------------------------------------------------
   // tesseract.js is loaded the first time you use it; its English model (~10 MB) downloads once into WakeUp's folder
-  let worker = null;
+  let worker = null; let workerInit = null; let workerIdle = null;
+  function stopOcrWorker() {
+    clearTimeout(workerIdle); workerIdle = null;
+    if (worker) { const w = worker; worker = null; w.terminate().catch(() => {}); }
+  }
+  app.once('before-quit', stopOcrWorker);
   async function recognise(file, onProgress) {
+    clearTimeout(workerIdle);
     if (!worker) {
-      const { createWorker } = require('tesseract.js');
-      const cachePath = path.join(app.getPath('userData'), 'ocr');
-      fs.mkdirSync(cachePath, { recursive: true });
-      worker = await createWorker('eng', 1, { cachePath, logger: (m) => onProgress?.(m) });
+      if (!workerInit) {
+        workerInit = (async () => {
+          const { createWorker } = require('tesseract.js');
+          const cachePath = path.join(app.getPath('userData'), 'ocr');
+          fs.mkdirSync(cachePath, { recursive: true });
+          const w = await createWorker('eng', 1, { cachePath, logger: (m) => onProgress?.(m) });
+          worker = w; return w;
+        })().finally(() => { workerInit = null; });
+      }
+      await workerInit;
     }
-    const { data } = await worker.recognize(file, {}, { blocks: true });
-    const words = [];
-    for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const w of l.words || []) {
-      if (w.confidence < 30) continue;
-      words.push({ text: w.text, x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 });
+    try {
+      const { data } = await worker.recognize(file, {}, { blocks: true });
+      const words = [];
+      for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const w of l.words || []) {
+        if (w.confidence < 30) continue;
+        words.push({ text: w.text, x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 });
+      }
+      return words;
+    } finally {
+      clearTimeout(workerIdle);
+      workerIdle = setTimeout(stopOcrWorker, 60e3);
+      workerIdle.unref?.();
     }
-    return words;
   }
   ipcMain.handle('ocr', async (e, action, arg) => {
     fromShell(e);

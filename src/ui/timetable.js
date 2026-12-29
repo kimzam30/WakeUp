@@ -155,6 +155,7 @@ function TimetableView(root) {
     ['event', 'Something else on a day', 'A talk, a club meeting, a deadline…', 'plus'],
   ];
   function openAddMenu(anchor) {
+    if (typeof openPopover !== 'function') { openAdd('event'); return; }
     openPopover(anchor, `<h4>Add to your timetable</h4><div class="pick-list add-list">${ADD_KINDS.map(([k, l, d, i]) => `<button data-pick="${k}">${btnSvg(i)}<span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>`,
       (k) => { closePopover(); if (k === 'class') editClass(null); else openAdd(k); });
   }
@@ -174,24 +175,30 @@ function TimetableView(root) {
   function addHtml(s) {
     const f = s.form; const w = s.what;
     const classOpts = (opt) => `${opt ? '<option value="">None</option>' : ''}${PL.classes.map((c) => `<option value="${esc(c.id)}"${f.classId === c.id ? ' selected' : ''}>${esc(classFull(c))}</option>`).join('')}`;
-    const title = { quiz: 'Add a quiz or test', replacement: 'Add a replacement class', exam: s.editId ? 'Exam' : 'Add an exam', event: s.editId ? 'Event' : 'Add something on a day' }[w];
+    const title = { quiz: 'Add a quiz or test', replacement: s.editChangeId ? 'Edit replacement class' : 'Add a replacement class', exam: s.editId ? 'Exam' : 'Add an exam', event: s.editId ? 'Event' : 'Add something on a day' }[w];
     let fields = '';
     if (w === 'quiz') {
       const occ = Planner.occurrencesOn(f.date, PL).filter((o) => o.live);
+      const standalone = !occ.length || f.occ === '__standalone__';
       fields = `${field('Day', inp('date', f.date, 'type="date"'))}
-        ${occ.length ? `<div class="pick-row"><span class="lbl">In which class</span><div class="chips" role="radiogroup" aria-label="Class">${occ.map((o) => `<button type="button" role="radio" aria-checked="${o.key === f.occ}" data-act="add-occ" data-k="${esc(o.key)}">${esc(`${classLabel(o.cls)} · ${fmtTime(o.start)}`)}</button>`).join('')}</div></div>`
-          : `<p class="occ-note">You have no classes on ${esc(fmtDate(f.date, true))}. Pick another day, or <button type="button" class="link" data-act="add-as-event">add it as something else on this day</button>.</p>`}
         <div class="pick-row"><span class="lbl">What</span><div class="chips" role="radiogroup" aria-label="What">${Object.entries(Planner.NOTE_TAGS).filter(([k]) => k !== 'other').map(([k, [l]]) => `<button type="button" role="radio" aria-checked="${k === f.tag}" data-act="add-tag" data-tag="${k}">${l}</button>`).join('')}</div></div>
-        ${field('Details (optional)', inp('note', f.note, `maxlength="200" placeholder="${f.tag === 'bring' ? 'e.g. calculator, printed notes' : 'e.g. chapters 1–3'}"`), 'wide')}`;
+        <div class="pick-row"><span class="lbl">Attach to</span><div class="chips" role="radiogroup" aria-label="Class">
+          ${occ.map((o) => `<button type="button" role="radio" aria-checked="${o.key === f.occ}" data-act="add-occ" data-k="${esc(o.key)}">${esc(`${classLabel(o.cls)} · ${fmtTime(o.start)}`)}</button>`).join('')}
+          <button type="button" role="radio" aria-checked="${standalone}" data-act="add-occ" data-k="__standalone__">Any day / custom time</button>
+        </div></div>
+        ${standalone ? `<div class="row3">${field('Class (optional)', `<select data-f="classId">${classOpts(true)}</select>`)}${field('Starts (optional)', inp('at', f.at, 'type="time"'))}${field('Ends (optional)', inp('end', f.end, 'type="time"'))}</div>
+          ${field('Place (optional)', inp('venue', f.venue, 'maxlength="80" list="tt-venues" autocomplete="off"'), 'wide')}
+          <datalist id="tt-venues">${Planner.venues(PL).map((v) => `<option value="${esc(v)}">`).join('')}</datalist>` : ''}
+        ${field(standalone ? 'Title / details' : 'Details (optional)', inp('note', f.note, `maxlength="200" placeholder="${f.tag === 'bring' ? 'e.g. calculator, printed notes' : 'e.g. Midterm Quiz 1 (chapters 1-3)'}"`), 'wide')}`;
     } else if (w === 'replacement') {
-      fields = `${field('Class', `<select data-f="classId">${classOpts(false)}</select>`, 'wide')}
+      fields = `${PL.classes.length ? field('Class', `<select data-f="classId">${classOpts(false)}</select>`, 'wide') : '<p class="occ-note">Add a class first before scheduling a replacement.</p>'}
         <div class="row3">${field('Day', inp('date', f.date, 'type="date"'))}${field('Starts', inp('at', f.at, 'type="time"'))}${field('Ends', inp('end', f.end, 'type="time"'))}</div>
         <div class="pick-row"><span class="lbl">Kind</span>${kindSeg(f.kind, 'add-kind')}</div>
         <div class="row2">${field('Place', inp('venue', f.venue, 'placeholder="Same as usual" list="tt-venues" autocomplete="off"'))}${field('Meeting link (if online)', inp('link', f.link, 'type="url" placeholder="https://…"'))}</div>
         <datalist id="tt-venues">${Planner.venues(PL).map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
     } else {
       fields = `${field(w === 'exam' ? 'Which exam' : 'What', inp('title', f.title, `maxlength="300" placeholder="${w === 'exam' ? 'e.g. Calculus final' : 'e.g. Career fair'}"`), 'wide')}
-        <div class="row3">${field('Day', inp('date', f.date, 'type="date"'))}${field(w === 'exam' ? 'Starts' : 'Starts (optional)', inp('at', f.at, 'type="time"'))}${w === 'event' ? field('Ends (optional)', inp('end', f.end, 'type="time"')) : ''}</div>
+        <div class="row3">${field('Day', inp('date', f.date, 'type="date"'))}${field(w === 'exam' ? 'Starts' : 'Starts (optional)', inp('at', f.at, 'type="time"'))}${field('Ends (optional)', inp('end', f.end, 'type="time"'))}</div>
         <div class="row2">${field('Place (optional)', inp('venue', f.venue, 'maxlength="80" list="tt-venues" autocomplete="off"'))}${field('Class (optional)', `<select data-f="classId">${classOpts(true)}</select>`)}</div>
         <datalist id="tt-venues">${Planner.venues(PL).map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
     }
@@ -199,27 +206,40 @@ function TimetableView(root) {
       <div class="ed-head"><h3>${esc(title)}</h3><button type="button" class="hbtn" data-act="close" aria-label="Close">${btnSvg('close')}</button></div>
       ${fields}
       <p class="form-error" role="alert">${esc(s.error || '')}</p>
-      <div class="actions left"><button type="submit" class="btn primary">${s.editId ? 'Save' : 'Add'}</button><button type="button" class="btn" data-act="close">Cancel</button>${s.editId ? '<span class="grow"></span><button type="button" class="btn danger" data-act="del-item">Delete</button>' : ''}</div></form>`;
+      <div class="actions left"><button type="submit" class="btn primary">${s.editId || s.editChangeId ? 'Save' : 'Add'}</button><button type="button" class="btn" data-act="close">Cancel</button>${s.editId ? '<span class="grow"></span><button type="button" class="btn danger" data-act="del-item">Delete</button>' : ''}</div></form>`;
   }
   function saveAdd(s) {
     const f = s.form; const w = s.what;
     const err = (m) => { s.error = m; renderSheet(); return false; };
     if (!f.date) return err('Pick a day.');
     if (w === 'quiz') {
-      const o = Planner.occurrencesOn(f.date, PL).find((x) => x.key === f.occ && x.live);
-      if (!o) return err('Pick the class it’s in.');
       if (!f.tag) return err('Pick what it is: a quiz, a test…');
-      savePlanner({ changes: [...PL.changes, { id: newId('x'), type: 'note', classId: o.classId, ref: o.ref, date: o.date, tag: f.tag, note: f.note.trim() }] });
-      globalThis.showNotice?.({ kind: 'success', title: `${Planner.NOTE_TAGS[f.tag][0]} added to ${classLabel(o.cls)}`, detail: fmtDate(o.date, true) });
+      const occs = Planner.occurrencesOn(f.date, PL).filter((x) => x.live);
+      const o = f.occ !== '__standalone__' ? occs.find((x) => x.key === f.occ) : null;
+      if (o) {
+        savePlanner({ changes: [...PL.changes, { id: newId('x'), type: 'note', classId: o.classId, ref: o.ref, date: o.date, tag: f.tag, note: f.note.trim() }] });
+        globalThis.showNotice?.({ kind: 'success', title: `${Planner.NOTE_TAGS[f.tag][0]} added to ${classLabel(o.cls)}`, detail: fmtDate(o.date, true) });
+      } else {
+        if (f.at && f.end && f.end <= f.at) return err('The end time has to be after the start.');
+        const tagLabel = Planner.NOTE_TAGS[f.tag]?.[0] || 'Event';
+        const detail = f.note.trim();
+        const text = detail ? `${tagLabel}: ${detail}` : tagLabel;
+        savePlanner({ tasks: [{ id: newId('t'), done: false, created: Date.now(), doneAt: null, text, due: f.date, classId: f.classId || null, event: true, at: f.at || null, end: f.at && f.end ? f.end : null, venue: (f.venue || '').trim() }, ...PL.tasks] });
+        globalThis.showNotice?.({ kind: 'success', title: `${text} added`, detail: fmtDate(f.date, true) });
+      }
     } else if (w === 'replacement') {
       if (!f.classId) return err('Pick the class.');
       if (!f.at || !f.end || f.end <= f.at) return err('The end time has to be after the start.');
       if (f.link && !isLink(f.link)) return err('Use a full https:// meeting link.');
-      savePlanner({ changes: [...PL.changes, { id: newId('x'), type: 'replacement', classId: f.classId, date: f.date, start: f.at, end: f.end, venue: f.venue, link: f.link, note: '', kind: f.kind || 'lecture', section: '' }] });
+      if (s.editChangeId) {
+        savePlanner({ changes: PL.changes.map((x) => (x.id === s.editChangeId ? { ...x, classId: f.classId, date: f.date, start: f.at, end: f.end, venue: f.venue, link: f.link, kind: f.kind || 'lecture' } : x)) });
+      } else {
+        savePlanner({ changes: [...PL.changes, { id: newId('x'), type: 'replacement', classId: f.classId, date: f.date, start: f.at, end: f.end, venue: f.venue, link: f.link, note: '', kind: f.kind || 'lecture', section: '' }] });
+      }
     } else {
       if (!f.title.trim()) return err(w === 'exam' ? 'Name the exam, e.g. Calculus final.' : 'Say what it is.');
       if (f.at && f.end && f.end <= f.at) return err('The end time has to be after the start.');
-      const fields = w === 'exam' ? { exam: true, at: f.at || null, venue: f.venue.trim() } : { event: true, at: f.at || null, end: f.at && f.end ? f.end : null, venue: f.venue.trim() };
+      const fields = w === 'exam' ? { exam: true, at: f.at || null, end: f.at && f.end ? f.end : null, venue: f.venue.trim() } : { event: true, at: f.at || null, end: f.at && f.end ? f.end : null, venue: f.venue.trim() };
       const base = { text: f.title.trim(), due: f.date, classId: f.classId || null, ...fields };
       if (s.editId) savePlanner({ tasks: PL.tasks.map((t) => { if (t.id !== s.editId) return t; const { exam: _e, event: _v, at: _a, end: _n, venue: _p, ...rest } = t; return { ...rest, ...base }; }) });
       else savePlanner({ tasks: [{ id: newId('t'), done: false, created: Date.now(), doneAt: null, ...base }, ...PL.tasks] });
@@ -335,13 +355,13 @@ function TimetableView(root) {
           ${o.link ? `<div>${btnSvg('link')}<button class="btn small primary" data-act="join" data-link="${esc(o.link)}">Join meeting</button></div>` : ''}
         </div>
         ${note ? `<p class="occ-note">${esc(note)}</p>` : ''}
-        ${!form && o.live && Planner.at(o.date, o.start) <= Date.now() ? `<div class="att-occ"><span class="lbl">Were you there?</span>${attChooser(o, true)}</div>` : ''}
+        ${!form && o.live && Planner.at(o.date, o.start) <= Date.now() && (typeof attEnabled !== 'function' || attEnabled()) ? `<div class="att-occ"><span class="lbl">Were you there?</span>${attChooser(o, true)}</div>` : ''}
         ${!form && o.status === 'replacement' ? `<div class="pick-row occ-kind"><span class="lbl">Kind</span>${kindSeg(o.kind, 'rep-kind')}</div>` : ''}
         ${form ? '' : classNotes(o, s)}
         ${form ? '' : classTasks(c)}
         ${form || `<div class="occ-actions">
           ${o.change && o.status !== 'replacement' && o.status !== 'moved-in' ? `<button class="btn small" data-act="undo">Undo this change</button>` : ''}
-          ${o.status === 'replacement' ? '<button class="btn small danger" data-act="undo">Remove replacement</button>' : ''}
+          ${o.status === 'replacement' ? '<button class="btn small" data-act="edit-rep">Edit replacement…</button><button class="btn small danger" data-act="undo">Remove replacement</button>' : ''}
           ${o.status === 'moved-in' ? '<button class="btn small" data-act="undo">Undo move</button>' : ''}
           ${changeable ? `<span class="lbl">Just this date</span><button class="btn small" data-act="cancel-occ">Cancelled</button>${o.status === 'normal' ? '<button class="btn small" data-act="sub-online">Online</button>' : ''}<button class="btn small" data-act="sub-move">Postpone / move…</button>` : ''}
           <span class="grow"></span><button class="btn small" data-act="sub-replace">Add replacement…</button><button class="btn small primary" data-act="class-page" data-id="${esc(c.id)}">${btnSvg('cal')}Class page</button><button class="btn small" data-act="edit-class" data-id="${esc(c.id)}">${btnSvg('edit')}Edit class</button>
@@ -351,27 +371,37 @@ function TimetableView(root) {
     if (s.type === 'hub') return classPageHtml(PL.classes.find((k) => k.id === s.id));
     if (s.type === 'class') {
       const d = s.draft;
-      return `<form class="sheet-card editor" data-c="${esc(d.color)}" novalidate role="dialog" aria-label="${s.isNew ? 'New class' : 'Edit class'}">
-        <div class="ed-head"><h3>${s.isNew ? 'New class' : 'Edit class'}</h3><button type="button" class="hbtn" data-act="close" aria-label="Close">${btnSvg('close')}</button></div>
-        <div class="row2">${field('Code', inp('code', d.code, 'maxlength="20" placeholder="e.g. CSP1123"'))}${field('Name', inp('name', d.name, 'maxlength="80" placeholder="e.g. Mini IT Project"'))}</div>
-        ${field(`${esc(lmsName())} course (optional)`, inp('course', d.course, 'type="url" maxlength="2000" placeholder="Paste the course page\'s link"'), 'wide')}
-        <div class="pick-row"><span class="lbl">Icon</span><div class="icons" data-c="${esc(d.color)}">${CLASS_ICONS.map((i) => `<button type="button" data-icon="${i}" aria-pressed="${d.icon === i}" aria-label="Icon: ${i}" title="${i}">${classSvg(i)}</button>`).join('')}</div></div>
+      const tab = s.clsTab || 'details';
+      const tabBar = `<div class="seg cls-tabs" role="tablist" aria-label="Class sections">
+        <button type="button" role="tab" data-act="cls-tab" data-v="details" aria-selected="${tab === 'details'}" aria-checked="${tab === 'details'}">Details</button>
+        <button type="button" role="tab" data-act="cls-tab" data-v="schedule" aria-selected="${tab === 'schedule'}" aria-checked="${tab === 'schedule'}">Schedule (${d.sessions.length})</button>
+        <button type="button" role="tab" data-act="cls-tab" data-v="more" aria-selected="${tab === 'more'}" aria-checked="${tab === 'more'}">Notes &amp; Link</button>
+      </div>`;
+      const body = tab === 'details' ? `
+        <div class="row2">${field('Code', inp('code', d.code, 'maxlength="20" placeholder="e.g. CS204"'))}${field('Name', inp('name', d.name, 'maxlength="80" placeholder="e.g. Data Structures"'))}</div>
         <div class="pick-row"><span class="lbl">Colour</span><div class="colors">${CLASS_COLORS.map((col) => `<button type="button" data-color="${col}" data-c="${col}" aria-pressed="${d.color === col}" aria-label="Colour ${col}"></button>`).join('')}</div></div>
-        <h4>Weekly sessions</h4>
+        <div class="pick-row"><span class="lbl">Icon</span><div class="icons" data-c="${esc(d.color)}">${CLASS_ICONS.map((i) => `<button type="button" data-icon="${i}" aria-pressed="${d.icon === i}" aria-label="Icon: ${i}" title="${i}">${classSvg(i)}</button>`).join('')}</div></div>`
+      : tab === 'schedule' ? `
         <div class="sessions">${d.sessions.map((x, i) => `<div class="sess">
           <div class="sess-row">
             <select data-f="s.${i}.kind" aria-label="Type">${Object.entries(KIND).map(([k, l]) => `<option value="${k}"${x.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
-            ${inp(`s.${i}.section`, x.section, 'maxlength="20" placeholder="Section (TC1L)" aria-label="Section"')}
+            ${inp(`s.${i}.section`, x.section, 'maxlength="20" placeholder="Section (G1)" aria-label="Section"')}
             <select data-f="s.${i}.day" aria-label="Day">${[1, 2, 3, 4, 5, 6, 0].map((k) => `<option value="${k}"${x.day === k ? ' selected' : ''}>${DAYS_LONG[k]}</option>`).join('')}</select>
             ${inp(`s.${i}.start`, x.start, 'type="time" aria-label="Starts"')}<span class="to">to</span>${inp(`s.${i}.end`, x.end, 'type="time" aria-label="Ends"')}
             <button type="button" class="hbtn del" data-act="del-sess" data-i="${i}" aria-label="Remove session" title="Remove">${btnSvg('trash')}</button>
           </div>
           <div class="sess-row">
             <div class="seg" role="radiogroup" aria-label="Where"><button type="button" role="radio" data-mode="${i}:campus" aria-checked="${x.mode === 'campus'}">On campus</button><button type="button" role="radio" data-mode="${i}:online" aria-checked="${x.mode === 'online'}">Online</button></div>
-            ${x.mode === 'online' ? inp(`s.${i}.link`, x.link, 'type="url" class="grow" placeholder="Meeting link, e.g. https://teams.microsoft.com/…" aria-label="Meeting link"') : inp(`s.${i}.venue`, x.venue, 'class="grow" maxlength="80" placeholder="Venue, e.g. CQAR2004" aria-label="Venue"')}
+            ${x.mode === 'online' ? inp(`s.${i}.link`, x.link, 'type="url" class="grow" placeholder="Meeting link, e.g. https://teams.microsoft.com/…" aria-label="Meeting link"') : inp(`s.${i}.venue`, x.venue, 'class="grow" maxlength="80" placeholder="Venue, e.g. DK2 / Lab 4B" aria-label="Venue"')}
           </div></div>`).join('')}</div>
-        <button type="button" class="btn small" data-act="add-sess">${btnSvg('plus')}Add a lecture, tutorial or lab</button>
-        ${field('Notes (optional)', `<textarea data-f="notes" maxlength="2000" rows="3" placeholder="Group members, lecturer, room, anything to remember">${esc(d.notes || '')}</textarea>`, 'wide')}
+        <button type="button" class="btn small" data-act="add-sess">${btnSvg('plus')}Add a lecture, tutorial or lab</button>`
+      : `
+        ${field(`${esc(lmsName())} course (optional)`, inp('course', d.course, 'type="url" maxlength="2000" placeholder="Paste the course page\'s link"'), 'wide')}
+        ${field('Notes (optional)', `<textarea data-f="notes" maxlength="2000" rows="4" placeholder="Group members, lecturer, room, anything to remember">${esc(d.notes || '')}</textarea>`, 'wide')}`;
+      return `<form class="sheet-card editor" data-c="${esc(d.color)}" novalidate role="dialog" aria-label="${s.isNew ? 'New class' : 'Edit class'}">
+        <div class="ed-head"><h3>${s.isNew ? 'New class' : 'Edit class'}</h3><button type="button" class="hbtn" data-act="close" aria-label="Close">${btnSvg('close')}</button></div>
+        ${tabBar}
+        ${body}
         <p class="form-error" role="alert">${esc(s.error || '')}</p>
         <div class="actions left"><button type="submit" class="btn primary">${s.isNew ? 'Add class' : 'Save'}</button><button type="button" class="btn" data-act="close">Cancel</button>
           <span class="grow"></span>${s.isNew ? '' : s.confirmDel ? '<span class="lbl">Delete this class and its changes?</span><button type="button" class="btn small danger" data-act="del-yes">Delete</button><button type="button" class="btn small" data-act="del-no">Keep</button>' : '<button type="button" class="btn small danger" data-act="del-class">Delete class</button>'}</div>
@@ -381,7 +411,7 @@ function TimetableView(root) {
       const d = s.draft;
       return `<form class="sheet-card editor" novalidate role="dialog" aria-label="Semester">
         <div class="ed-head"><h3>Semester</h3><button type="button" class="hbtn" data-act="close" aria-label="Close">${btnSvg('close')}</button></div>
-        ${field('Name', inp('name', d.name, 'maxlength="60" placeholder="e.g. Trimester 2530"'), 'wide')}
+        ${field('Name', inp('name', d.name, 'maxlength="60" placeholder="e.g. Semester 1, 2026/27"'), 'wide')}
         <div class="row2">${field('First day of classes', inp('start', d.start, 'type="date"'))}${field('Last day', inp('end', d.end, 'type="date"'))}</div>
         <h4>Breaks <small>No classes on these days; week numbers skip them.</small></h4>
         <div class="breaks">${d.breaks.map((b, i) => `<div class="sess-row">${inp(`b.${i}.label`, b.label, 'maxlength="40" placeholder="Mid-semester break" aria-label="Break name" class="grow"')}${inp(`b.${i}.start`, b.start, 'type="date" aria-label="From"')}<span class="to">to</span>${inp(`b.${i}.end`, b.end, 'type="date" aria-label="To"')}<button type="button" class="hbtn del" data-act="del-break" data-i="${i}" aria-label="Remove break">${btnSvg('trash')}</button></div>`).join('')}</div>
@@ -460,19 +490,30 @@ function TimetableView(root) {
       case 'close': closeSheet(); break;
       case 'join': hub.openLink(t.dataset.link); break;
       case 'cancel-occ': setChange(o, { type: 'cancelled', sessionId: o.sessionId, date: o.date }); break;
-      case 'undo': if (o.status === 'replacement' || o.status === 'moved-in') savePlanner({ changes: PL.changes.filter((x) => !(x.type === 'note' && x.ref === o.ref)) }); setChange(o, null).then(() => { if (o.status === 'replacement' || o.status === 'moved-in') closeSheet(); }); break;
+      case 'undo': {
+        const dropNotes = o.status === 'replacement' || o.status === 'moved-in';
+        const next = PL.changes.filter((x) => x.id !== o.change?.id && !(dropNotes && x.type === 'note' && x.ref === o.ref));
+        savePlanner({ changes: next }).then(() => { if (dropNotes) closeSheet(); else renderSheet(); });
+        break;
+      }
       case 'sub-online': s.sub = 'online'; s.form = { link: o.link || '' }; renderSheet(); $('[data-f="link"]', sheet)?.focus(); break;
       case 'sub-move': s.sub = 'move'; s.form = { date: Planner.addDays(o.date, 7), start: o.start, end: o.end, venue: '', link: '' }; renderSheet(); break;
       case 'sub-replace': s.sub = 'replace'; s.form = { date: Planner.addDays(o.date, 1), start: o.start, end: o.end, venue: o.venue, link: '', note: '', kind: o.kind, section: o.section || '' }; renderSheet(); break;
       case 'sub-cancel': s.sub = null; s.error = ''; renderSheet(); break;
-      case 'use-sess': { // copy a regular session's time, venue and link into the form
+      case 'use-sess': { // copy a regular session's time, venue and link into the form (keeps the user's chosen date!)
         const x = o.cls.sessions[Number(t.dataset.i)]; if (!x) break;
         Object.assign(s.form, { start: x.start, end: x.end, venue: x.venue || '', link: x.link || '', kind: x.kind, section: x.section || '' });
-        if (s.sub === 'replace' || s.form.date) { const d = s.form.date || o.date; s.form.date = Planner.addDays(d, (x.day - Planner.weekday(d) + 7) % 7); }
         renderSheet(); break;
+      }
+      case 'edit-rep': {
+        if (!o?.change) break;
+        const ch = o.change;
+        openSheet({ type: 'add', what: 'replacement', editChangeId: ch.id, form: { date: ch.date, classId: ch.classId, at: ch.start || '09:00', end: ch.end || '11:00', venue: ch.venue || '', link: ch.link || '', kind: ch.kind || 'lecture', title: '', note: '', tag: '', occ: '' } });
+        break;
       }
       case 'rep-kind': savePlanner({ changes: PL.changes.map((x) => (x.id === o.change.id ? { ...x, kind: t.dataset.k } : x)) }); renderSheet(); break;
       case 'form-kind': s.form.kind = t.dataset.k; renderSheet(); break;
+      case 'cls-tab': s.clsTab = t.dataset.v; renderSheet(); break;
       case 'note-tag': s.noteTag = t.dataset.tag; renderSheet(); $('.on-input', sheet)?.focus(); break;
       case 'note-for': s.noteFor = t.dataset.v; { const v = $('.on-input', sheet)?.value; renderSheet(); const i = $('.on-input', sheet); if (i) { i.value = v || ''; i.focus(); } } break;
       case 'note-del': savePlanner({ changes: PL.changes.filter((x) => x.id !== t.dataset.id) }); renderSheet(); break;

@@ -17,9 +17,11 @@ test('class page: course link and notes saved, opened from a class meeting', asy
     await p.waitForSelector(`${PANE}:not([hidden])`);
     await p.click(`${PANE} [data-act=add-class] >> nth=0`);
     await p.fill(`${DLG} [data-f=code]`, 'CSP1123'); await p.fill(`${DLG} [data-f=name]`, 'Mini IT Project');
-    await p.fill(`${DLG} [data-f=course]`, 'http://ebwise.mmu.edu.my/course/view.php?id=1');
+    await p.click(`${DLG} [data-act=cls-tab][data-v=schedule]`);
     await p.selectOption(`${DLG} [data-f="s.0.day"]`, todayDow);
     await p.fill(`${DLG} [data-f="s.0.start"]`, '23:00'); await p.fill(`${DLG} [data-f="s.0.end"]`, '23:50');
+    await p.click(`${DLG} [data-act=cls-tab][data-v=more]`);
+    await p.fill(`${DLG} [data-f=course]`, 'http://ebwise.mmu.edu.my/course/view.php?id=1');
     await p.fill(`${DLG} [data-f=notes]`, 'Group: Aina, Wei Jie\nDemo in week 12');
     await p.click(`${DLG} button[type=submit]`);
     assert.match(await p.textContent(`${DLG} .form-error`), /https/, 'an http link is refused');

@@ -39,12 +39,16 @@
   const exportPage = (lmsUrl) => { try { const u = new URL(lmsUrl); return `${u.origin}/calendar/export.php`; } catch { return null; } };
   const isMoodle = (preset) => !!(preset && preset.lms && preset.lms.type === 'moodle');
 
+  // Reject loopback, link-local, and RFC1918 private hosts to prevent SSRF on pasted feed links
+  const PRIVATE_HOST = /^(localhost|0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|\[?::1\]?|\[?fe80:.*|\[?f[cd][0-9a-f]{2}:.*)$/i;
   // A pasted or found link → a clean https link, or null. webcal:// is the same thing as https://.
   function cleanFeedUrl(raw) {
     const s = String(raw || '').trim().replace(/^webcal:\/\//i, 'https://');
     try {
       const u = new URL(s);
-      if (u.protocol !== 'https:' || u.username || u.password || !u.hostname.includes('.')) return null;
+      const h = u.hostname.toLowerCase();
+      if (u.protocol !== 'https:' || u.username || u.password || !h.includes('.')) return null;
+      if (PRIVATE_HOST.test(h) || /\.(local|internal|localhost)$/i.test(h)) return null;
       return u.href.slice(0, 2000);
     } catch { return null; }
   }

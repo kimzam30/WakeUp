@@ -6,7 +6,8 @@ import { Tabs, router, usePathname } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { haptic } from '../../lib/haptics';
 import { Icon } from '../../ui/Icon';
 import { AppTile } from '../../ui/AppTile';
@@ -202,15 +203,43 @@ export default function TabsLayout() {
   const { c } = useTheme();
   const { size, sideways } = useLayout();
   const insets = useSafeAreaInsets();
+  const path = usePathname();
+  const inWebView = useStore((s) => !!(s.activeApp || s.split));
+  const swipeBlocked = useStore((s) => s.tabSwipeBlocked);
+  const at = Math.max(0, TABS.findIndex((t) => t[3] !== '/' && (path === t[3] || path.startsWith(`${t[3]}/`))));
+  // Horizontal swipe switches app tabs on both phones and tablets, disabled inside active Apps WebViews and wide scrollable WeekGrid.
+  const swipeEnabled = !(at === 3 && inWebView) && !swipeBlocked;
+  const stepTab = (dir: 1 | -1) => {
+    const next = at + dir;
+    if (next < 0 || next >= TABS.length) return;
+    haptic('tap');
+    router.navigate(TABS[next][3] as '/');
+  };
+  const tabSwipe = useMemo(
+    () => Gesture.Pan()
+      .enabled(swipeEnabled)
+      .activeOffsetX([-32, 32])
+      .failOffsetY([-18, 18])
+      .onEnd((e) => {
+        if (e.translationX < -56 || e.velocityX < -480) runOnJS(stepTab)(1);
+        else if (e.translationX > 56 || e.velocityX > 480) runOnJS(stepTab)(-1);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [swipeEnabled, at],
+  );
   const side = size === 'medium' || size === 'expanded' || sideways;
   const floating = !side;
   const tabs = (
-    <Tabs
-      tabBar={(p) => <Bar {...(p as unknown as BarProps)} />}
-      screenOptions={{ headerShown: false, tabBarPosition: side ? 'left' : 'bottom', sceneStyle: { backgroundColor: c.bg }, animation: 'fade', transitionSpec: { animation: 'timing', config: { duration: 140 } }, lazy: true }}
-    >
-      {TABS.map(([name, title]) => <Tabs.Screen key={name} name={name} options={{ title }} />)}
-    </Tabs>
+    <GestureDetector gesture={tabSwipe}>
+      <View style={{ flex: 1 }}>
+        <Tabs
+          tabBar={(p) => <Bar {...(p as unknown as BarProps)} />}
+          screenOptions={{ headerShown: false, tabBarPosition: side ? 'left' : 'bottom', sceneStyle: { backgroundColor: c.bg }, animation: 'fade', transitionSpec: { animation: 'timing', config: { duration: 140 } }, lazy: true }}
+        >
+          {TABS.map(([name, title]) => <Tabs.Screen key={name} name={name} options={{ title }} />)}
+        </Tabs>
+      </View>
+    </GestureDetector>
   );
   if (!floating) return tabs;
   return (

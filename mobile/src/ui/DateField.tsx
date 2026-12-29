@@ -28,15 +28,16 @@ export function DateField({ label, value, onChange, clearable, placeholder = 'Pi
 export function TimeField({ label, value, onChange }: { label?: string; value: string; onChange: (v: string) => void }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
-  const [h, m] = value.split(':').map(Number);
+  const safe = /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : '09:00';
+  const [h, m] = safe.split(':').map(Number);
   const d = new Date(); d.setHours(h, m, 0, 0);
   return (
     <View style={{ gap: S(1), flexGrow: 1, flexBasis: 100 }}>
       {label ? <Txt kind="small" muted>{label}</Txt> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label ?? 'Time'}: ${fmtTime(value)}`} onPress={() => setOpen(true)}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label ?? 'Time'}: ${fmtTime(safe)}`} onPress={() => setOpen(true)}
         style={({ pressed }) => ({ minHeight: 48, borderRadius: R.input, borderWidth: 1, borderColor: c.lineStrong, paddingHorizontal: S(3), flexDirection: 'row', alignItems: 'center', gap: S(2), backgroundColor: pressed ? c.hover : c.bg })}>
         <Icon name="clock" size={16} color={c.muted} />
-        <Txt style={{ fontVariant: ['tabular-nums'] }}>{fmtTime(value)}</Txt>
+        <Txt style={{ fontVariant: ['tabular-nums'] }}>{fmtTime(safe)}</Txt>
       </Pressable>
       {open ? <DateTimePicker value={d} mode="time" minuteInterval={5} onChange={(e, t) => { setOpen(false); if (e.type === 'set' && t) onChange(`${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`); }} /> : null}
     </View>

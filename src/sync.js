@@ -49,7 +49,11 @@ function createSync(o) {
   const mem = {};
   try {
     const raw = fs.readFileSync(AUTH_FILE);
-    const txt = o.safeStorage.isEncryptionAvailable() && raw[0] !== 0x7b ? o.safeStorage.decryptString(raw) : raw.toString('utf8');
+    let txt = null;
+    if (o.safeStorage.isEncryptionAvailable()) {
+      try { txt = o.safeStorage.decryptString(raw); } catch { /* may be legacy plaintext JSON */ }
+    }
+    if (txt == null) txt = raw.toString('utf8');
     Object.assign(mem, JSON.parse(txt));
   } catch { /* not signed in yet */ }
   const persist = () => {

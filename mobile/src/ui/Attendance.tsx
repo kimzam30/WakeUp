@@ -31,7 +31,9 @@ function useTone() {
 // Yes / Late / Missed (+ Excused and "Not marked" when `full`)
 export function AttChooser({ o, full }: { o: Target; full?: boolean }) {
   const { c } = useTheme(); const tone = useTone();
+  const enabled = useStore((s) => s.settings.attendanceEnabled === true);
   const cur = useStore((s) => Attendance.markFor(s.planner, o.ref, o.date)?.status ?? null);
+  if (!enabled) return null;
   const list: AttStatus[] = full ? ['present', 'late', 'absent', 'excused'] : ['present', 'late', 'absent'];
   const label = (s: AttStatus) => (s === 'present' ? (full ? 'There' : 'Yes') : word(s));
   return (
@@ -58,8 +60,9 @@ export function AttChooser({ o, full }: { o: Target; full?: boolean }) {
 export function AttBadge({ o }: { o: Occurrence }) {
   const { c } = useTheme(); const tone = useTone();
   const now = useNow();
+  const enabled = useStore((s) => s.settings.attendanceEnabled === true);
   const m = useStore((s) => Attendance.markFor(s.planner, o.ref, o.date)?.status ?? null);
-  if (!o.live || !Attendance.isOver(o, now) || (!m && !Attendance.settingsOf(o.cls).ask)) return null;
+  if (!enabled || !o.live || !Attendance.isOver(o, now) || (!m && !Attendance.settingsOf(o.cls).ask)) return null;
   const t = tone(m);
   return (
     <View accessibilityLabel={word(m)} style={{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: m ? t.fg : 'transparent', borderWidth: m ? 0 : 1.5, borderColor: c.faint }}>
@@ -85,6 +88,7 @@ function Dots({ s, now }: { s: AttStats; now: number }) {
 // The class page's Attendance card
 export function AttendanceCard({ cls }: { cls: ClassItem }) {
   const { c } = useTheme(); const tone = useTone();
+  const enabled = useStore((s) => s.settings.attendanceEnabled === true);
   const planner = useStore((s) => s.planner);
   const today = useToday();
   const now = useNow();
@@ -92,6 +96,7 @@ export function AttendanceCard({ cls }: { cls: ClassItem }) {
   const [all, setAll] = useState(false);
   const [edit, setEdit] = useState<Target | null>(null);
   const [setOpen, setSetOpen] = useState(false);
+  if (!enabled) return null;
   const past = [...s.past].reverse();
   const shown = all ? past : past.slice(0, 4);
   const headColor = s.tone === 'bad' ? c.bad : s.tone === 'warn' ? c.warn : c.text;
@@ -153,10 +158,12 @@ export function AttendanceCard({ cls }: { cls: ClassItem }) {
 // Today: warnings, then "X just ended, were you there?"
 export function AttToday() {
   const { c } = useTheme();
+  const enabled = useStore((s) => s.settings.attendanceEnabled === true);
   const planner = useStore((s) => s.planner);
   const mode = useStore((s) => s.settings.classLabel);
   const today = useToday();
   const now = useNow();
+  if (!enabled) return null;
   const warn = Attendance.warnings(planner, today, now);
   const ask = Attendance.toAsk(planner, today, now);
   if (!warn.length && !ask.length) return null;
@@ -186,8 +193,9 @@ export function AttToday() {
 
 // in a class meeting's sheet, once it has started
 export function AttOcc({ o }: { o: Occurrence }) {
+  const attOn = useStore((s) => s.settings.attendanceEnabled === true);
   const now = useNow();
-  if (!o.live || now < Planner.at(o.date, o.start)) return null;
+  if (!attOn || !o.live || now < Planner.at(o.date, o.start)) return null;
   return (
     <View style={{ gap: S(2) }}>
       <Txt kind="headline">Were you there?</Txt>

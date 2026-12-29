@@ -139,6 +139,6 @@ test('Windows: the installer is downloaded, checked and kept for the restart', a
   assert.equal((await up.check()).phase, 'available');
   await up.install();
   assert.equal(up.state().phase, 'ready');
-  assert.deepEqual(fs.readFileSync(path.join(dir, `wakeup-${name}`)), bytes);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'update-ready', `wakeup-${name}`)), bytes);
   fs.rmSync(dir, { recursive: true, force: true });
 });

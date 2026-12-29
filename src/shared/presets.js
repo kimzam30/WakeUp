@@ -20,7 +20,7 @@ const MAX_HOSTS = 6;
 const HOST = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const ID = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const COLOR = /^#[0-9a-f]{6}$/i;
-const OTHER = 'other'; // "Another university": Microsoft 365 apps only, no learning site
+const OTHER = 'other'; // "Any university (Custom)": blank canvas, pick your own apps
 
 const MMU = {
   id: 'mmu', name: 'Multimedia University', short: 'MMU', country: 'MY', hosts: ['mmu.edu.my'],
@@ -30,11 +30,103 @@ const MMU = {
   },
   // MMU course codes: three letters and four digits (TCP1101, CSP1123); TC1L = lecture section, TT1L = tutorial
   timetable: { codePattern: '[A-Z]{3}\\d{4}', typeWords: { Lecture: 'Lecture', Tutorial: 'Tutorial', Lab: 'Lab' } },
-  apps: [], microsoft: true, term: 'Trimester',
+  apps: [], microsoft: true, suite: 'microsoft', term: 'Trimester',
 };
-const OTHER_PRESET = { id: OTHER, name: 'Another university', short: '', country: '', hosts: [], lms: null, apps: [], microsoft: true, term: 'Semester' };
-const BUILT_IN = [MMU, OTHER_PRESET];
-const DEFAULT_ID = 'mmu'; // everyone before v4 was at MMU
+const MALAYSIA_PRESETS = [
+  {
+    id: 'um', name: 'Universiti Malaya', short: 'UM', country: 'MY', hosts: ['um.edu.my'],
+    lms: { name: 'SPeCTRUM', url: 'https://spectrum.um.edu.my/', color: '#1b365d', type: 'moodle' },
+    apps: [], microsoft: false, suite: 'google', term: 'Semester',
+  },
+  {
+    id: 'utm', name: 'Universiti Teknologi Malaysia', short: 'UTM', country: 'MY', hosts: ['utm.my'],
+    lms: { name: 'e-Learning UTM', url: 'https://elearning.utm.my/', color: '#7a1c24', type: 'moodle' },
+    apps: [], microsoft: true, suite: 'microsoft', term: 'Semester',
+  },
+  {
+    id: 'ukm', name: 'Universiti Kebangsaan Malaysia', short: 'UKM', country: 'MY', hosts: ['ukm.my'],
+    lms: { name: 'UKMfolio', url: 'https://ukmfolio.ukm.my/', color: '#b71c1c', type: 'moodle' },
+    apps: [], microsoft: true, suite: 'microsoft', term: 'Semester',
+  },
+  {
+    id: 'usm', name: 'Universiti Sains Malaysia', short: 'USM', country: 'MY', hosts: ['usm.my'],
+    lms: { name: 'eLearn USM', url: 'https://elearn.usm.my/', color: '#6a1b9a', type: 'moodle' },
+    apps: [], microsoft: false, suite: 'google', term: 'Semester',
+  },
+  {
+    id: 'upm', name: 'Universiti Putra Malaysia', short: 'UPM', country: 'MY', hosts: ['upm.edu.my'],
+    lms: { name: 'PutraBLAST', url: 'https://putrablast.upm.edu.my/', color: '#880e4f', type: 'moodle' },
+    apps: [], microsoft: false, suite: 'google', term: 'Semester',
+  },
+  {
+    id: 'uitm', name: 'Universiti Teknologi MARA', short: 'UiTM', country: 'MY', hosts: ['uitm.edu.my'],
+    lms: { name: 'uFuture', url: 'https://ufuture.uitm.edu.my/', color: '#4a148c', type: 'moodle' },
+    apps: [], microsoft: false, suite: 'google', defaultApps: ['ebwise', 'gmail', 'gclassroom', 'gcal'], term: 'Semester',
+  },
+  {
+    id: 'iium', name: 'International Islamic University Malaysia', short: 'IIUM', country: 'MY', hosts: ['iium.edu.my'],
+    lms: { name: "iTa'leem", url: 'https://italeem.iium.edu.my/', color: '#00695c', type: 'moodle' },
+    apps: [], microsoft: true, suite: 'microsoft', term: 'Semester',
+  },
+  MMU,
+  {
+    id: 'sunway', name: 'Sunway University', short: 'Sunway', country: 'MY', hosts: ['sunway.edu.my'],
+    lms: { name: 'eLearn', url: 'https://elearn.sunway.edu.my/', color: '#ef6c00' },
+    apps: [], microsoft: true, suite: 'microsoft', term: 'Semester',
+  },
+  {
+    id: 'taylors', name: "Taylor's University", short: "Taylor's", country: 'MY', hosts: ['taylors.edu.my'],
+    lms: { name: 'myTIMeS', url: 'https://mytimes.taylors.edu.my/', color: '#c62828', type: 'moodle' },
+    apps: [], microsoft: true, suite: 'microsoft', term: 'Semester',
+  },
+  {
+    id: 'apu', name: 'Asia Pacific University', short: 'APU', country: 'MY', hosts: ['apu.edu.my'],
+    lms: { name: 'APSpace', url: 'https://apspace.apu.edu.my/', color: '#1565c0' },
+    apps: [], microsoft: true, suite: 'microsoft', term: 'Semester',
+  },
+  {
+    id: 'utar', name: 'Universiti Tunku Abdul Rahman', short: 'UTAR', country: 'MY', hosts: ['utar.edu.my'],
+    lms: { name: 'WBLE', url: 'https://wble.utar.edu.my/', color: '#004d99' },
+    apps: [], microsoft: true, suite: 'microsoft', term: 'Trimester',
+  },
+  {
+    id: 'monash-my', name: 'Monash University Malaysia', short: 'Monash MY', country: 'MY', hosts: ['monash.edu'],
+    lms: { name: 'Monash Moodle', url: 'https://learning.monash.edu/', color: '#006dae', type: 'moodle' },
+    apps: [], microsoft: false, suite: 'google', term: 'Semester',
+  },
+  {
+    id: 'uniten', name: 'Universiti Tenaga Nasional', short: 'UNITEN', country: 'MY', hosts: ['uniten.edu.my'],
+    lms: { name: 'Brighten', url: 'https://brighten.uniten.edu.my/', color: '#1e3a8a', type: 'moodle' },
+    apps: [], microsoft: true, suite: 'microsoft', term: 'Semester',
+  },
+];
+const OTHER_PRESET = { id: OTHER, name: 'Any university (Custom)', short: '', country: '', hosts: [], lms: null, apps: [], microsoft: false, suite: 'custom', term: 'Semester' };
+const BUILT_IN = [...MALAYSIA_PRESETS, OTHER_PRESET];
+const DEFAULT_ID = 'mmu'; // existing pre-v3 profiles without a university field stay on MMU
+
+// Shared Google Workspace built-in apps (used when preset.suite === 'google')
+const GOOGLE_APPS = [
+  { id: 'gmail', name: 'Gmail', url: 'https://mail.google.com/', partition: 'persist:google', color: '#d93025', media: false, keepAlive: true },
+  { id: 'gclassroom', name: 'Google Classroom', url: 'https://classroom.google.com/', partition: 'persist:google', color: '#1e8e3e', media: false },
+  { id: 'gcal', name: 'Google Calendar', url: 'https://calendar.google.com/', partition: 'persist:google', color: '#1a73e8', media: false },
+  { id: 'gmeet', name: 'Google Meet', url: 'https://meet.google.com/', partition: 'persist:google', color: '#00897b', media: true, mediaHosts: ['meet.google.com'] },
+];
+
+// 1-click catalog of popular student & AI apps for onboarding and Settings -> Apps
+const STUDENT_CATALOG = [
+  { name: 'Google Classroom', url: 'https://classroom.google.com/', color: '#1e8e3e', cat: 'study' },
+  { name: 'Gmail', url: 'https://mail.google.com/', color: '#d93025', cat: 'suite' },
+  { name: 'Google Drive', url: 'https://drive.google.com/', color: '#1a73e8', cat: 'study' },
+  { name: 'Google Meet', url: 'https://meet.google.com/', color: '#00897b', cat: 'suite', mic: true },
+  { name: 'Outlook', url: 'https://outlook.office.com/mail/', color: '#0f6cbd', cat: 'suite' },
+  { name: 'Microsoft Teams', url: 'https://teams.microsoft.com/v2/', color: '#5b5fc7', cat: 'suite', mic: true },
+  { name: 'Notion', url: 'https://www.notion.so/', color: '#2f3437', cat: 'study' },
+  { name: 'NotebookLM', url: 'https://notebooklm.google.com/', color: '#4285f4', cat: 'study' },
+  { name: 'ChatGPT', url: 'https://chatgpt.com/', color: '#10a37f', cat: 'ai', ai: true },
+  { name: 'Claude', url: 'https://claude.ai/', color: '#d97757', cat: 'ai', ai: true },
+  { name: 'Gemini', url: 'https://gemini.google.com/', color: '#4285f4', cat: 'ai', ai: true },
+  { name: 'Perplexity', url: 'https://www.perplexity.ai/', color: '#20808d', cat: 'ai', ai: true },
+];
 
 const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '');
 const under = (host, hosts) => hosts.some((h) => host === h || host.endsWith('.' + h));
@@ -68,9 +160,11 @@ function cleanPreset(raw) {
     if (page && click && !/[<>{}`\\]/.test(click)) lms = { ...lms, signIn: { page, click, docs: path_(s.docs) || null } };
   }
   const apps = (Array.isArray(d.apps) ? d.apps : []).map((a) => app(a, 'University app')).filter(Boolean).slice(0, MAX_APPS);
+  const microsoft = d.microsoft !== false;
+  const suite = ['microsoft', 'google', 'custom'].includes(d.suite) ? d.suite : microsoft ? 'microsoft' : 'google';
   return {
     id, name, short: str(d.short, 12), country: /^[A-Z]{2}$/.test(d.country) ? d.country : '',
-    hosts, lms, apps, microsoft: d.microsoft !== false, term: str(d.term, 20) || 'Semester',
+    hosts, lms, apps, microsoft, suite, term: str(d.term, 20) || 'Semester',
     ...(timetableHints(d.timetable) ? { timetable: timetableHints(d.timetable) } : null),
   };
 }
@@ -81,7 +175,9 @@ function timetableHints(t) {
   if (!t || typeof t !== 'object') return null;
   const out = {};
   const code = str(t.codePattern, 80);
-  if (code && /^[A-Za-z0-9\\[\]{}(),|?:+*-]+$/.test(code)) { try { new RegExp(code); out.codePattern = code; } catch { /* left out */ } }
+  // Reject nested quantifiers (ReDoS) such as (a+)+ or ([A-Z]*)*
+  const NESTED_QUANT = /(\([^)]*[+*?][^)]*\)|\[[^\]]*\][+*?]|[+*?}])\s*[+*?{]/;
+  if (code && /^[A-Za-z0-9\\[\]{}(),|?:+*-]+$/.test(code) && !NESTED_QUANT.test(code)) { try { new RegExp(code); out.codePattern = code; } catch { /* left out */ } }
   const days = (Array.isArray(t.dayNames) ? t.dayNames : []).map((n) => str(n, 12)).filter((n) => /^[A-Za-z.]+$/.test(n)).slice(0, 21);
   if (days.length) out.dayNames = days;
   const words = Object.entries(t.typeWords && typeof t.typeWords === 'object' ? t.typeWords : {}).slice(0, 20)
@@ -142,4 +238,4 @@ function submission({ name, lmsName, lmsUrl, apps, note } = {}) {
 // Is this address one of the university's own sites?
 const isUniHost = (preset, url) => { try { return under(new URL(url).hostname, preset?.hosts || []); } catch { return false; } };
 
-module.exports = { timetableHints, MMU, OTHER, BUILT_IN, DEFAULT_ID, MAX_APPS, cleanPreset, presetFor, cleanChoice, fetchPresets, submission, isUniHost };
+module.exports = { timetableHints, MMU, OTHER, BUILT_IN, DEFAULT_ID, MAX_APPS, GOOGLE_APPS, STUDENT_CATALOG, cleanPreset, presetFor, cleanChoice, fetchPresets, submission, isUniHost };

@@ -23,12 +23,32 @@ export const SIGNIN_HOSTS = F.MS_HOSTS;
 export const MAX_ACCOUNTS = F.MAX_ACCOUNTS;
 const KEY = 'signin.accounts';
 const OLD_KEY = 'signin.microsoft'; // v3: one Microsoft account
+const CHUNK = 1800; // Android SecureStore keys have a ~2 KB limit
 const OPTS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
+async function clearChunked() {
+  const n = Number(await SecureStore.getItemAsync(`${KEY}.n`, OPTS).catch(() => null)) || 0;
+  for (let i = 0; i < n; i++) await SecureStore.deleteItemAsync(`${KEY}.${i}`, OPTS).catch(() => {});
+  await SecureStore.deleteItemAsync(`${KEY}.n`, OPTS).catch(() => {});
+  await SecureStore.deleteItemAsync(KEY, OPTS).catch(() => {});
+}
+async function readRaw(): Promise<string | null> {
+  const n = Number(await SecureStore.getItemAsync(`${KEY}.n`, OPTS)) || 0;
+  if (n > 0 && n <= 20) {
+    const parts: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = await SecureStore.getItemAsync(`${KEY}.${i}`, OPTS);
+      if (p == null) throw new Error('incomplete');
+      parts.push(p);
+    }
+    return parts.join('');
+  }
+  return SecureStore.getItemAsync(KEY, OPTS);
+}
 // locked = something is stored but the phone couldn't decrypt it (for example after a lock-screen reset)
 async function read(): Promise<{ accounts: Account[]; locked: boolean }> {
   try {
-    const v = await SecureStore.getItemAsync(KEY, OPTS);
+    const v = await readRaw();
     if (v) return { accounts: F.migrate(JSON.parse(v)), locked: false };
     const old = await SecureStore.getItemAsync(OLD_KEY, OPTS);
     if (!old) return { accounts: [], locked: false };
@@ -38,8 +58,13 @@ async function read(): Promise<{ accounts: Account[]; locked: boolean }> {
   } catch { return { accounts: [], locked: true }; }
 }
 async function write(accounts: Account[]) {
-  if (!accounts.length) { await SecureStore.deleteItemAsync(KEY, OPTS); return; }
-  await SecureStore.setItemAsync(KEY, JSON.stringify({ v: 2, accounts }), OPTS);
+  await clearChunked();
+  if (!accounts.length) return;
+  const raw = JSON.stringify({ v: 2, accounts });
+  if (raw.length <= CHUNK) { await SecureStore.setItemAsync(KEY, raw, OPTS); return; }
+  const n = Math.ceil(raw.length / CHUNK);
+  for (let i = 0; i < n; i++) await SecureStore.setItemAsync(`${KEY}.${i}`, raw.slice(i * CHUNK, (i + 1) * CHUNK), OPTS);
+  await SecureStore.setItemAsync(`${KEY}.n`, String(n), OPTS);
 }
 
 export async function listSignIns(): Promise<{ locked: boolean; accounts: PublicAccount[] }> {
@@ -57,7 +82,7 @@ export async function saveSignIn(draft: AccountDraft) {
 }
 // '*' removes every account, also when they can't be read any more
 export async function forgetSignIn(id: string) {
-  if (id === '*') { await SecureStore.deleteItemAsync(KEY, OPTS).catch(() => {}); await SecureStore.deleteItemAsync(OLD_KEY, OPTS).catch(() => {}); return; }
+  if (id === '*') { await clearChunked(); await SecureStore.deleteItemAsync(OLD_KEY, OPTS).catch(() => {}); return; }
   const st = await read(); if (st.locked) return;
   await write(st.accounts.filter((a) => a.id !== id));
 }

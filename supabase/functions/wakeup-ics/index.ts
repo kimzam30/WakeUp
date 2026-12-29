@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
   if (!who) return plain(404, 'This calendar link doesn’t exist (it may have been reset in WakeUp).');
   if (who.limited) return plain(429, 'Too many requests for this link. Try again in an hour.');
 
-  const { data: rows, error: e2 } = await db.from('wakeup_planner_items').select('kind, data').eq('user_id', who.user_id).eq('deleted', false).limit(5000);
+  const { data: rows, error: e2 } = await db.from('wakeup_planner_items').select('kind, data').eq('user_id', who.user_id).eq('deleted', false).order('kind').order('id').limit(5000);
   if (e2) return plain(503, 'Try again later.');
   const p: Record<string, unknown> = { semester: { name: '', start: null, end: null, breaks: [] }, classes: [], changes: [], tasks: [] };
   for (const r of rows || []) {

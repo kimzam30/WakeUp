@@ -36,4 +36,11 @@ if (arg === '--check') {
 
 app.expo.version = want.version; app.expo.android.versionCode = want.versionCode; write('mobile/app.json', app);
 mpkg.version = want.version; write('mobile/package.json', mpkg);
+const gradlePath = file('mobile/android/app/build.gradle');
+if (fs.existsSync(gradlePath)) {
+  const updated = fs.readFileSync(gradlePath, 'utf8')
+    .replace(/(\bversionCode\s+)\d+/, `$1${want.versionCode}`)
+    .replace(/(\bversionName\s+)"[^"]+"/, `$1"${want.version}"`);
+  fs.writeFileSync(gradlePath, updated);
+}
 console.log(`WakeUp ${v} (Android versionCode ${want.versionCode}).`);

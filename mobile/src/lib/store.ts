@@ -13,17 +13,24 @@ export type SyncStatus = {
   error: string | null; lastSync: string | null; pending: number; rejected: number; refused?: string[];
 };
 
-// Microsoft 365. Your university's apps (Ebwise at MMU) come first, from the preset you picked (presets.ts).
+// Suite-aware built-in apps: M365 universities get Outlook/Calendar/Teams, Google Workspace universities get Gmail/Classroom/Calendar/Meet,
+// and Custom ("other") starts clean so students pick their own apps.
 const M365_APPS: WebApp[] = [
   { id: 'mail', name: 'Outlook', url: 'https://outlook.office.com/mail/', color: '#0f6cbd' },
   { id: 'calendar', name: 'Calendar', url: 'https://outlook.office.com/calendar/', color: '#2b88d8' },
   { id: 'teams', name: 'Teams', url: 'https://teams.microsoft.com/v2/', color: '#5b5fc7' },
 ];
-export const builtinApps = (s: Settings): WebApp[] => [...uniApps(presetOf(s)), ...M365_APPS];
+const GOOGLE_APPS: WebApp[] = P.GOOGLE_APPS.map(({ id, name, url, color }) => ({ id, name, url, color }));
+export const builtinApps = (s: Settings): WebApp[] => {
+  const p = presetOf(s);
+  const suite = p.suite ?? (p.microsoft === false ? 'google' : 'microsoft');
+  const suiteApps = suite === 'google' ? GOOGLE_APPS : suite === 'custom' ? [] : M365_APPS;
+  return [...uniApps(p), ...suiteApps];
+};
 
 const defaultSettings = (): Settings => ({
   theme: 'system', weekStart: 1, nickname: '', reminders: 10, classLabel: 'code', notify: {}, customApps: [], apps: ['ebwise', 'mail', 'teams'], taskReminder: '08:00', haptics: 'subtle', accent: 'blue', today: Look.todayDefault(),
-  university: P.DEFAULT_ID, universityPreset: null,
+  university: P.DEFAULT_ID, universityPreset: null, notificationsEnabled: true, attendanceEnabled: false,
 });
 
 export type State = {
@@ -35,6 +42,7 @@ export type State = {
   activeApp: string | null;
   split: Split | null; // two apps on screen at once (Apps tab), kept across launches
   tabs: Record<string, Tab[]>; // extra tabs of an app (its own page is the first tab), kept across launches
+  tabSwipeBlocked: boolean; // transient: pause horizontal tab swipe while wide timetable scrolls horizontally
 };
 export type Tab = { id: string; url: string };
 export type Split = { a: string; b: string; ratio: number; focus: 'a' | 'b' };
@@ -54,6 +62,7 @@ let state: State = {
   activeApp: null,
   split: null,
   tabs: readArr<Record<string, Tab[]>>('apps.tabs', {}),
+  tabSwipeBlocked: false,
 };
 // a split from last time comes back with both apps loaded
 {
@@ -217,15 +226,21 @@ export function setTabUrl(id: string, url: string) {
 export const withTabs = (apps: WebApp[], tabs: Record<string, Tab[]>): WebApp[] =>
   [...apps, ...apps.flatMap((a) => (tabs[a.id] ?? []).map((t) => ({ ...a, id: t.id, url: t.url, tabOf: a.id })))];
 
-// Pick a university: its apps replace the old one's in your app list (Microsoft 365 apps and your own stay)
+// Pick a university: swaps built-in LMS and suite apps to match the university (e.g. Google Workspace + Classroom for UiTM, M365 for MMU/UTM)
 export function pickUniversity(p: Preset) {
   const s = state.settings;
-  const keep = s.apps.filter((id) => id !== 'ebwise' && !id.startsWith('uni-'));
-  for (const id of s.apps) if (!keep.includes(id)) closeApp(id);
-  setSettings({ university: p.id, universityPreset: P.BUILT_IN.some((b) => b.id === p.id) ? null : p, apps: [...uniApps(p).map((a) => a.id), ...keep] });
+  const suite = p.suite ?? (p.microsoft === false ? 'google' : 'microsoft');
+  const uniIds = uniApps(p).map((a) => a.id);
+  const suiteDefaults = p.defaultApps ?? (suite === 'google' ? [...uniIds, 'gmail', 'gcal', 'gclassroom'] : suite === 'custom' ? [] : [...uniIds, 'mail', 'teams']);
+  for (const id of s.apps) if (!suiteDefaults.includes(id)) closeApp(id);
+  setSettings({ university: p.id, universityPreset: P.BUILT_IN.some((b) => b.id === p.id) ? null : p, apps: suiteDefaults });
 }
 
 export const allApps = (s: Settings): WebApp[] => [...builtinApps(s).filter((a) => s.apps.includes(a.id)), ...s.customApps];
+export function setTabSwipeBlocked(blocked: boolean) {
+  if (state.tabSwipeBlocked === blocked) return;
+  state = { ...state, tabSwipeBlocked: blocked }; emit();
+}
 
 // small persisted values the sync module keeps (outbox, last pull time…)
 export const kv = { get: <T,>(k: string, d: T) => readArr(k, d), set: write };

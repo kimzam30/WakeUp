@@ -307,6 +307,7 @@ kbd { display: inline-block; min-width: 1.3846rem; padding: 1px 0.3846rem; borde
 .sw-hint { max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sw-foot { padding: 0.4615rem 1.0769rem 0.6154rem; font-size: 0.8462rem; color: var(--faint); border-top: 1px solid var(--line); }
 .task.flash { animation: flash 1.6s var(--ease); }
+.cls-tabs { margin-bottom: 10px; }
 @keyframes flash { 0%, 40% { background: var(--accent-soft); } 100% { background: transparent; } }
 .help-sheet { width: min(55.3846rem, calc(100vw - 3.0769rem)); padding: 1.2308rem 1.5385rem 1.5385rem; }
 .shot-sheet { width: min(43.0769rem, calc(100vw - 3.0769rem)); padding: 1.2308rem 1.3846rem 1.3846rem; user-select: text; }
@@ -1087,3 +1088,16 @@ body.pop.finding .pop-tabs { top: 40px; }
 .fb-status.info { color: var(--accent, #2f6fde); }
 .linkish { border: 0; background: none; padding: 0; color: var(--accent, #2f6fde); text-decoration: underline; cursor: pointer; font: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* v3.0.0 Phase 4: per-app 0-200% volume popover */
+.hbtn.audible { color: var(--accent-text); }
+.hbtn.boost { color: var(--warn); }
+.hbtn.muted { opacity: 0.55; }
+.vol-pop { width: 17.5rem; padding: 0.35rem 0.25rem; display: flex; flex-direction: column; gap: 0.55rem; }
+.vol-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.92rem; }
+.vol-val { font-size: 0.82rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vol-val.boost { color: var(--warn); }
+.vol-range { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.vol-presets { display: flex; gap: 0.35rem; justify-content: space-between; }
+.vol-presets .btn { flex: 1; justify-content: center; padding: 0.25rem 0.35rem; }
+.vol-hint { margin: 0; font-size: 0.78rem; color: var(--muted); }

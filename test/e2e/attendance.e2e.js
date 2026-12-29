@@ -27,6 +27,10 @@ test('attendance: ask after class, mark from Today and the timetable, see what y
     });
     await p.waitForFunction(() => PL.classes.length === 1);
 
+    // v3.0.0: attendance tracking is OFF by default until the user turns it on
+    assert.equal(await p.isVisible('#home .att-ask'), false, 'attendance ask card is hidden when attendanceEnabled is off');
+    await p.evaluate(() => hub.setSettings({ attendanceEnabled: true }));
+
     // Today: "just ended", three buttons; Yes marks it and the card goes
     await p.waitForSelector('#home .att-ask');
     // the notice after class (main asks when a class ends; not tested just after midnight)

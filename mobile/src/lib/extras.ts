@@ -88,7 +88,14 @@ export function startExtras() {
   if (EU) { const prev = EU.getGlobalHandler(); EU.setGlobalHandler((e, fatal) => { noteError(`${fatal ? 'fatal' : 'uncaught'}: ${e instanceof Error ? `${e.message}\n${(e.stack || '').split('\n').slice(0, 4).join('\n')}` : String(e)}`); prev(e, fatal); }); }
   for (const k of ['warn', 'error'] as const) {
     const orig = console[k].bind(console);
-    console[k] = (...a: unknown[]) => { noteError(`${k}: ${a.map((x) => (x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}`); orig(...a); };
+    console[k] = (...a: unknown[]) => {
+      noteError(`${k}: ${a.map((x) => {
+        if (x instanceof Error) return x.message;
+        if (typeof x === 'string') return x;
+        try { return JSON.stringify(x); } catch { return String(x); }
+      }).join(' ')}`);
+      orig(...a);
+    };
   }
   if (lms.connected) SecureStore.getItemAsync(FEED_KEY).then((u) => { if (!u) setLms({ connected: false }); }).catch(() => {});
   setTimeout(() => { deadlinesIfDue(); flushFeedback().catch(() => {}); }, 8000);

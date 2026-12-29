@@ -13,7 +13,7 @@ import { Icon } from '../../ui/Icon';
 import { R, S, useTheme } from '../../ui/theme';
 import { Planner } from '../../lib/shared';
 import { builtinApps, kv, pickUniversity, setOnboarded, setPlanner, setSettings, useStore } from '../../lib/store';
-import { lmsName, presetOf, usePresets } from '../../lib/presets';
+import { P, presetOf, usePresets } from '../../lib/presets';
 import { UniversityList } from '../../ui/SettingsSections';
 import { cloudSummary, signIn } from '../../lib/sync';
 import { askPermission, openSystemSettings, rescheduleSoon, type Permission } from '../../lib/reminders';
@@ -22,7 +22,6 @@ import { DAYS, classLabel, classSub, fmtTime } from '../../lib/format';
 type Step = 'welcome' | 'sync' | 'back' | 'university' | 'semester' | 'classes' | 'apps' | 'notify' | 'done';
 const NEW_PATH: Step[] = ['welcome', 'sync', 'university', 'semester', 'classes', 'apps', 'notify', 'done'];
 const BACK_PATH: Step[] = ['welcome', 'sync', 'back', 'notify', 'done'];
-const AI: [string, string, string][] = [['ChatGPT', 'https://chatgpt.com/', '#10a37f'], ['Claude', 'https://claude.ai/', '#d97757'], ['Copilot', 'https://copilot.microsoft.com/', '#2b63d9'], ['Perplexity', 'https://www.perplexity.ai/', '#20808d']];
 
 export default function Onboarding() {
   const { c } = useTheme();
@@ -104,7 +103,7 @@ export default function Onboarding() {
       content = <>
         {sync.signedIn ? <Card><Row><Icon name="check" color={c.good} /><Txt style={{ flex: 1 }}>{`Signed in as ${sync.email}`}</Txt></Row></Card> : null}
         {sync.error && !sync.signedIn ? <Txt kind="small" style={{ color: c.bad }}>{`Sign-in didn’t finish: ${sync.error}`}</Txt> : null}
-        <Txt kind="small" muted>We only store your timetable, tasks and settings. {`Your Microsoft and ${lmsName(s)} sign-ins stay on this device.`}</Txt>
+        <Txt kind="small" muted>We only store your timetable, tasks and settings. Your university and app sign-ins stay on this device.</Txt>
       </>;
       primary = sync.signedIn ? [busy ? 'Checking your account…' : 'Continue', afterSignIn] : [busy ? 'Waiting for Google…' : 'Continue with Google', google];
       secondary = sync.signedIn || busy ? null : ['Use without an account', () => { setReturning(null); go('university'); }];
@@ -133,7 +132,7 @@ export default function Onboarding() {
     case 'semester':
       title = `When does this ${term.toLowerCase()} run?`; body = 'Week numbers and breaks come from these dates.';
       content = <>
-        <Field label="Name" value={sem.name} onChangeText={(name) => setSem({ ...sem, name })} placeholder={term === 'Trimester' ? 'e.g. Trimester 2530' : `e.g. ${term} 1, 2026/27`} maxLength={60} returnKeyType="done" />
+        <Field label="Name" value={sem.name} onChangeText={(name) => setSem({ ...sem, name })} placeholder={term === 'Trimester' ? 'e.g. Trimester 1, 2026' : `e.g. ${term} 1, 2026/27`} maxLength={60} returnKeyType="done" />
         <View style={{ flexDirection: 'row', gap: S(3), flexWrap: 'wrap' }}>
           <DateField label="Starts" value={sem.start} onChange={(start) => setSem({ ...sem, start })} />
           <DateField label="Ends" value={sem.end} onChange={(end) => setSem({ ...sem, end })} />
@@ -158,42 +157,51 @@ export default function Onboarding() {
                 <Txt kind="small" muted numberOfLines={1}>{k.sessions.map((x) => `${DAYS[x.day]} ${fmtTime(x.start)}`).join(' · ')}</Txt></View>
               <Icon name="chevR" size={16} color={c.faint} /></Row>
           </View>))}</Card>
-          : <Chip label={mode === 'name' ? 'e.g. Mini IT Project' : mode === 'both' ? 'e.g. CSP1123 · Mini IT Project' : 'e.g. CSP1123'} />}
+          : <Chip label={mode === 'name' ? 'e.g. Data Structures' : mode === 'both' ? 'e.g. CS204 · Data Structures' : 'e.g. CS204'} />}
         {cover ? <Txt kind="small" muted>Open your phone to add classes.</Txt> : <Button icon="plus" label="Add a class" onPress={() => router.push('/onboarding/class')} />}
         <Txt kind="small" muted>Have a timetable on your laptop? Go back and sign in, and it appears here by itself.</Txt>
       </>;
       primary = [planner.classes.length ? 'Continue' : 'Skip for now', next];
       break;
-    case 'apps':
-      title = 'Which apps do you use for class?'; body = 'You’ll sign in to each one the first time you open it.';
+    case 'apps': {
+      title = 'Which apps do you use for class?'; body = 'Pick from your university suite or add any popular student and AI apps below.';
+      const built = builtinApps(s);
+      const builtUrls = new Set(built.map((b) => b.url));
+      const extras = P.STUDENT_CATALOG.filter((item) => !builtUrls.has(item.url));
       content = <>
-        <Card>{builtinApps(s).map((a, k) => (
+        {built.length ? <Card>{built.map((a, k) => (
           <View key={a.id}>{k ? <Divider inset={16} /> : null}
             <Row><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: a.color }} /><Txt style={{ flex: 1 }}>{a.name}</Txt>
               <Switch label={a.name} value={s.apps.includes(a.id)} onChange={(on) => setSettings({ apps: on ? [...s.apps, a.id] : s.apps.filter((x) => x !== a.id) })} /></Row>
           </View>))}
-        </Card>
-        <Txt kind="small" muted>Add an AI assistant</Txt>
+        </Card> : <Txt kind="small" muted>Starting with a blank workspace. Tap any apps you use below, or add any website later in Settings → Apps.</Txt>}
+        <Txt kind="small" muted>Add student &amp; AI apps</Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S(2) }}>
-          {AI.map(([n, u, col]) => {
-            const on = s.customApps.some((x) => x.url === u);
-            return <Pressable key={n} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setSettings({ customApps: on ? s.customApps.filter((x) => x.url !== u) : [...s.customApps, { id: `c-${n.toLowerCase()}-${Math.random().toString(36).slice(2, 6)}`, name: n, url: u, color: col, custom: true, ai: true }] })}
+          {extras.map((item) => {
+            const on = s.customApps.some((x) => x.url === item.url);
+            return <Pressable key={item.name} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setSettings({ customApps: on ? s.customApps.filter((x) => x.url !== item.url) : [...s.customApps, { id: `c-${item.name.toLowerCase().replace(/[^a-z0-9]/g, '')}-${Math.random().toString(36).slice(2, 6)}`, name: item.name, url: item.url, color: item.color, custom: true, ai: !!item.ai }] })}
               style={{ height: 40, paddingHorizontal: S(3), borderRadius: R.pill, flexDirection: 'row', alignItems: 'center', gap: S(2), borderWidth: 1, borderColor: on ? c.accent : c.line, backgroundColor: on ? c.accentSoft : 'transparent' }}>
-              {on ? <Icon name="check" size={14} color={c.accentText} /> : <Icon name="plus" size={14} color={c.muted} />}<Txt kind="small" style={{ fontWeight: '600', color: on ? c.accentText : c.text }}>{n}</Txt>
+              {on ? <Icon name="check" size={14} color={c.accentText} /> : <Icon name="plus" size={14} color={c.muted} />}<Txt kind="small" style={{ fontWeight: '600', color: on ? c.accentText : c.text }}>{item.name}</Txt>
             </Pressable>;
           })}
         </View>
       </>;
       break;
+    }
     case 'notify':
-      title = 'Want reminders?'; body = 'A heads-up before each class, and one in the morning when tasks are due.';
+      title = 'Reminders & attendance'; body = 'Choose class and task reminders, and whether you want to track class attendance.';
       content = <>
         <View style={{ gap: S(2) }}>
           <Txt kind="small" muted>Before each class</Txt>
           <Segmented label="Class reminders" value={s.reminders} onChange={(reminders) => setSettings({ reminders, notify: { ...s.notify, timetable: !!reminders } })} options={[[5, '5 min'], [10, '10 min'], [15, '15 min'], [0, 'Off']]} />
         </View>
-        <Card><Row><Icon name="tasks" color={c.muted} /><View style={{ flex: 1 }}><Txt>Tasks due today</Txt><Txt kind="small" muted>{`At ${fmtTime(s.taskReminder || '08:00')}, only on days something is due`}</Txt></View>
-          <Switch label="Task reminders" value={!!s.taskReminder && s.notify.tasks !== false} onChange={(on) => setSettings({ taskReminder: on ? s.taskReminder || '08:00' : s.taskReminder, notify: { ...s.notify, tasks: on } })} /></Row></Card>
+        <Card>
+          <Row><Icon name="tasks" color={c.muted} /><View style={{ flex: 1 }}><Txt>Tasks due today</Txt><Txt kind="small" muted>{`At ${fmtTime(s.taskReminder || '08:00')}, only on days something is due`}</Txt></View>
+            <Switch label="Task reminders" value={!!s.taskReminder && s.notify.tasks !== false} onChange={(on) => setSettings({ taskReminder: on ? s.taskReminder || '08:00' : s.taskReminder, notify: { ...s.notify, tasks: on } })} /></Row>
+          <Divider inset={48} />
+          <Row><Icon name="check" color={c.muted} /><View style={{ flex: 1 }}><Txt>Track class attendance</Txt><Txt kind="small" muted>Ask after each class and track your 80% rule. Off by default.</Txt></View>
+            <Switch label="Track class attendance" value={s.attendanceEnabled === true} onChange={(attendanceEnabled) => setSettings({ attendanceEnabled })} /></Row>
+        </Card>
         {perm === 'denied' ? (
           <Card><Row><Icon name="bell" color={c.bad} /><View style={{ flex: 1 }}><Txt kind="headline">Notifications are off for WakeUp</Txt><Txt kind="small" muted>Turn them on in Android settings, or continue without reminders.</Txt></View></Row>
             <View style={{ padding: S(3), paddingTop: 0 }}><Button label="Open settings" onPress={openSystemSettings} /></View></Card>

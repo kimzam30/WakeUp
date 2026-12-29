@@ -13,3 +13,6 @@ dist/
 auth.bin
 state.json
 state.json.bak
+.claude/
+.vscode/
+supabase/.temp/
